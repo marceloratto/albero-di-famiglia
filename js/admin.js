@@ -1,0 +1,335 @@
+/* Albero di Famiglia — administração (só o dono): aprovações, acessos, lixeira e histórico */
+(() => {
+  'use strict';
+  const AF = window.AF, A = window.AFA, S = A.S, $ = A.$, esc = A.esc;
+  const N = A.nuvem;
+  const T = () => S.tree;
+  const quando = (s) => s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  const nomeDe = (id, fallback) => (T().people[id] ? AF.fullName(T().people[id]) : (fallback || id || '—'));
+  const ABAS = [['aprovacoes', 'Aprovações'], ['acessos', 'Pessoas com acesso'], ['lixeira', 'Lixeira'], ['historico', 'Histórico']];
+  let dados = {};
+  let carregando = false;
+
+  async function buscar(aba) {
+    carregando = true;
+    try {
+      if (aba === 'aprovacoes') {
+        const [acessos, sugestoes] = await Promise.all([N.rpc('listar_acessos'), N.rpc('listar_sugestoes')]);
+        dados.acessos = acessos; dados.sugestoes = sugestoes;
+        N.pend = { acessos: acessos.filter(a => a.status === 'pendente').length, sugestoes: sugestoes.filter(s => s.status === 'pendente').length };
+        N.adminTab();
+      } else if (aba === 'acessos') dados.acessos = await N.rpc('listar_acessos');
+      else if (aba === 'lixeira') dados.lixeira = await N.rpc('listar_lixeira');
+      else if (aba === 'historico') { dados.historico = await N.rpc('historico_lotes', { p_limite: 40, p_antes: null }); dados.histFim = dados.historico.length < 40; }
+      dados.erro = null;
+    } catch (e) { dados.erro = N.msgErro(e); }
+    carregando = false;
+  }
+
+  A.views.admin = {
+    mount(root) {
+      root.innerHTML = `<div class="adm"><div class="seg tabs2" id="admTabs">${ABAS.map(([k, l]) => `<button data-adm="${k}">${l}</button>`).join('')}</div><div id="admBody"></div></div>`;
+      root.onclick = (e) => clique(e);
+      S.opts.adm = S.opts.adm || 'aprovacoes';
+      if (!A.isDono()) { $('#admBody').innerHTML = '<p class="muted">Só o dono da árvore usa esta área.</p>'; return; }
+      abrir(S.opts.adm);
+    },
+    refresh() { /* os dados desta tela vêm do servidor; ver abrir() */ }
+  };
+  async function abrir(aba) {
+    S.opts.adm = aba;
+    document.querySelectorAll('#admTabs [data-adm]').forEach(b => b.classList.toggle('on', b.dataset.adm === aba));
+    const body = $('#admBody'); if (!body) return;
+    body.innerHTML = '<div class="empty"><div class="spin" aria-hidden="true"></div><p>Carregando…</p></div>';
+    await buscar(aba);
+    desenhar();
+  }
+  function desenhar() {
+    const body = $('#admBody'); if (!body) return;
+    if (dados.erro) { body.innerHTML = `<p class="err">Não foi possível carregar: ${esc(dados.erro)}.</p><button class="btn" data-adm="${esc(S.opts.adm)}">Tentar de novo</button>`; return; }
+    const aba = S.opts.adm;
+    if (aba === 'aprovacoes') body.innerHTML = htmlAprovacoes();
+    else if (aba === 'acessos') body.innerHTML = htmlAcessos();
+    else if (aba === 'lixeira') body.innerHTML = htmlLixeira();
+    else body.innerHTML = htmlHistorico();
+    body.querySelectorAll('img[data-path]').forEach(img => {
+      const u = N.fotoUrl({ path: img.dataset.path });
+      if (u) img.src = u; else setTimeout(() => { const u2 = N.fotoUrl({ path: img.dataset.path }); if (u2) img.src = u2; }, 900);
+    });
+  }
+
+  /* ------------------------------------------------ aprovações */
+  function campoDiff(atual, prop) {
+    const linhas = [];
+    const LAB = { given: 'Prenome', surname: 'Sobrenome', nick: 'Apelido', married: 'Sobrenome de casada', sex: 'Sexo', cid2: 'Segunda cidadania', deceased: 'Falecido(a)', notes: 'Notas', emails: 'E-mails', phones: 'Telefones', events: 'Eventos' };
+    const fmt = (k, v) => {
+      if (k === 'events') return (v || []).map(e => AF.evLabel(e) + (e.date ? ' ' + AF.fmtDate(e.date) : '') + (e.place ? ' · ' + e.place : '') + (e.value ? ' · ' + e.value : '')).join('; ') || '—';
+      if (Array.isArray(v)) return v.join(', ') || '—';
+      if (typeof v === 'boolean') return v ? 'sim' : 'não';
+      if (k === 'sex') return { M: 'masculino', F: 'feminino', U: 'não informado' }[v] || v || '—';
+      return v == null || v === '' ? '—' : String(v);
+    };
+    for (const k of Object.keys(LAB)) {
+      if (!(k in prop)) continue;
+      const a = fmt(k, atual ? atual[k] : null), b = fmt(k, prop[k]);
+      if (a !== b) linhas.push(`<tr><th>${LAB[k]}</th><td>${esc(a)}</td><td>${esc(b)}</td></tr>`);
+    }
+    return linhas.length ? `<table class="diff"><thead><tr><th></th><th>Hoje</th><th>Sugerido</th></tr></thead><tbody>${linhas.join('')}</tbody></table>` : '<p class="muted">Nada diferente do cadastro atual.</p>';
+  }
+  function htmlSugestao(s) {
+    const pessoa = esc(nomeDe(s.pessoa_id, s.pessoa_nome));
+    const autor = esc(s.autor_nome || '');
+    const d = s.dados || {};
+    let corpo = '', botoes = '';
+    if (s.tipo === 'foto') {
+      const outras = (d.outras || []).filter(o => T().people[o]).map(o => esc(nomeDe(o))).join(', ');
+      corpo = `<div class="sfoto"><img data-path="${esc(d.caminho || '')}" alt="Foto enviada"><div><p><b>Foto de ${pessoa}</b> enviada por ${autor}${d.principal ? ' — sugerida como <b>principal</b>' : ''}.</p>
+        ${outras ? `<p>Também aparecem: ${outras}.</p>` : ''}${d.mensagem ? `<p class="quote">“${esc(d.mensagem)}”</p>` : ''}</div></div>`;
+      botoes = `<button class="btn pri sm" data-sg="foto-principal" data-id="${s.id}">Aprovar como principal</button><button class="btn sm" data-sg="foto-galeria" data-id="${s.id}">Aprovar na galeria</button>`;
+    } else if (s.tipo === 'exclusao') {
+      corpo = `<p><b>${autor}</b> pede para excluir <button class="lnk" data-ver="${esc(s.pessoa_id)}">${pessoa}</button>.</p>${d.motivo ? `<p class="quote">“${esc(d.motivo)}”</p>` : ''}<p class="muted">Se aprovar, a pessoa vai para a lixeira e pode ser restaurada.</p>`;
+      botoes = `<button class="btn danger sm" data-sg="excluir" data-id="${s.id}">Excluir (vai para a lixeira)</button>`;
+    } else if (s.tipo === 'edicao') {
+      corpo = `<p><b>${autor}</b> sugere correções no próprio cadastro (<button class="lnk" data-ver="${esc(s.pessoa_id)}">${pessoa}</button>):</p>${campoDiff(T().people[s.pessoa_id], d.pessoa || {})}`;
+      botoes = `<button class="btn pri sm" data-sg="editar" data-id="${s.id}">Aprovar correções</button>`;
+    }
+    return `<li class="aitem"><div class="ahead"><span class="badge">${esc(N.TIPO[s.tipo] || s.tipo)}</span><small class="muted">${quando(s.criado_em)}</small></div>${corpo}
+      <div class="row wrap">${botoes}<button class="btn ghost sm" data-sg="recusar" data-id="${s.id}">Recusar</button></div></li>`;
+  }
+  function htmlAprovacoes() {
+    const ped = (dados.acessos || []).filter(a => a.status === 'pendente');
+    const sug = (dados.sugestoes || []).filter(s => s.status === 'pendente');
+    const fechadas = (dados.sugestoes || []).filter(s => s.status !== 'pendente').slice(0, 15);
+    if (!ped.length && !sug.length) return `<p class="ok-msg">Nada esperando aprovação.</p>${fechadas.length ? htmlFechadas(fechadas) : ''}`;
+    return `${ped.length ? `<h3>Pedidos de acesso <small>${ped.length}</small></h3><ul class="alist">${ped.map(a => `<li class="aitem"><div class="ahead"><b>${esc(a.nome || '(sem nome)')}</b><small class="muted">${esc(a.email || '')} · ${quando(a.criado_em)}</small></div>
+        ${a.mensagem ? `<p class="quote">“${esc(a.mensagem)}”</p>` : ''}
+        <div class="row wrap"><button class="btn pri sm" data-ac="aprovar" data-u="${esc(a.user_id)}">Liberar acesso…</button><button class="btn ghost sm" data-ac="recusar" data-u="${esc(a.user_id)}">Recusar</button></div></li>`).join('')}</ul>` : ''}
+      ${sug.length ? `<h3>Fotos, exclusões e correções <small>${sug.length}</small></h3><ul class="alist">${sug.map(htmlSugestao).join('')}</ul>` : ''}
+      ${fechadas.length ? htmlFechadas(fechadas) : ''}`;
+  }
+  function htmlFechadas(lista) {
+    return `<details class="fech"><summary>Decididas recentemente</summary><ul class="slist">${lista.map(s => `<li>${esc(N.TIPO[s.tipo] || s.tipo)} · ${esc(nomeDe(s.pessoa_id, s.pessoa_nome))} · ${esc(s.autor_nome || '')} <span class="badge ${esc(s.status)}">${esc(N.STATUS[s.status] || s.status)}</span> <small class="muted">${quando(s.decidido_em)}</small></li>`).join('')}</ul></details>`;
+  }
+
+  /* ------------------------------------------------ acessos */
+  function htmlAcessos() {
+    const lista = (dados.acessos || []).filter(a => !a.dono);
+    if (!lista.length) return '<p class="muted">Ninguém pediu acesso ainda. Mande o endereço do site para a família: cada um cria a conta e pede acesso.</p>';
+    const ST = { pendente: 'aguardando', aprovado: 'liberado', recusado: 'recusado', bloqueado: 'suspenso' };
+    return `<table class="tbl acc"><thead><tr><th>Pessoa</th><th>Situação</th><th>Na árvore</th><th>Permissões</th><th></th></tr></thead><tbody>
+      ${lista.map(a => `<tr><td><b>${esc(a.nome || '(sem nome)')}</b><br><small class="muted">${esc(a.email || '')}</small></td>
+        <td><span class="badge ${esc(a.status)}">${esc(ST[a.status] || a.status)}</span>${a.status === 'aprovado' ? '<br><small>' + esc(N.NIVEL[a.nivel] || '') + '</small>' : ''}</td>
+        <td>${a.pessoa_id ? `<button class="lnk" data-ver="${esc(a.pessoa_id)}">${esc(nomeDe(a.pessoa_id, a.pessoa_nome))}</button>` : '<small class="muted">não ligada</small>'}</td>
+        <td><small>${a.ver_contatos ? 'vê contatos' : 'sem contatos'} · ${a.enviar_fotos ? 'envia fotos' : 'sem fotos'}</small></td>
+        <td class="row wrap"><button class="btn sm" data-ac="aprovar" data-u="${esc(a.user_id)}">${a.status === 'aprovado' ? 'Alterar…' : 'Liberar…'}</button>
+          ${a.status === 'aprovado' ? `<button class="btn ghost sm danger" data-ac="bloquear" data-u="${esc(a.user_id)}">Suspender</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
+  }
+  async function dialogoAcesso(a) {
+    const est = { nivel: a.nivel || 'linha', pessoa: a.pessoa_id || null, contatos: !!a.ver_contatos, fotos: a.status === 'aprovado' ? !!a.enviar_fotos : true };
+    for (;;) {
+      const v = await A.modal(`<h2>Acesso de ${esc(a.nome || a.email)}</h2><p class="muted">${esc(a.email || '')}${a.mensagem ? ' — “' + esc(a.mensagem) + '”' : ''}</p>
+        <fieldset class="seg vlist"><legend>O que esta pessoa pode ver e fazer</legend>
+          <label><input type="radio" name="acNv" value="linha"${est.nivel === 'linha' ? ' checked' : ''}> <span><b>Linha direta</b> — ascendentes e descendentes da pessoa ligada; cônjuges só com o nome</span></label>
+          <label><input type="radio" name="acNv" value="tudo"${est.nivel === 'tudo' ? ' checked' : ''}> <span><b>Ver tudo</b> — a árvore inteira, sem editar</span></label>
+          <label><input type="radio" name="acNv" value="editor"${est.nivel === 'editor' ? ' checked' : ''}> <span><b>Editor</b> — edita; exclusões e fotos passam por você</span></label></fieldset>
+        <p>Quem é na árvore: <b>${est.pessoa ? esc(nomeDe(est.pessoa)) : '—'}</b> <button class="btn sm ghost" data-act="pick">${est.pessoa ? 'Trocar' : 'Escolher'}</button></p>
+        <label class="chk"><input type="checkbox" id="acCont"${est.contatos ? ' checked' : ''}> Ver e-mails, telefones e registros de pessoas vivas</label>
+        <label class="chk"><input type="checkbox" id="acFot"${est.fotos ? ' checked' : ''}> Pode enviar fotos (para sua aprovação)</label>
+        <p id="acMsg" class="amsg err"></p>
+        <div class="row end"><button class="btn" data-close="">Cancelar</button><button class="btn pri" data-act="ok">${a.status === 'aprovado' ? 'Salvar' : 'Liberar acesso'}</button></div>`, {
+        onMount(box, close) {
+          const ler = () => { const r = box.querySelector('input[name="acNv"]:checked'); est.nivel = r ? r.value : est.nivel; est.contatos = $('#acCont', box).checked; est.fotos = $('#acFot', box).checked; };
+          box.addEventListener('click', (e) => {
+            if (e.target.closest('[data-act="pick"]')) { ler(); close('pick'); }
+            if (e.target.closest('[data-act="ok"]')) { ler(); if (est.nivel === 'linha' && !est.pessoa) { $('#acMsg', box).textContent = 'Para “Linha direta”, escolha quem é esta pessoa na árvore.'; return; } close('ok'); }
+          });
+        }
+      });
+      if (v === 'pick') {
+        const sug = a.nome ? AF.search(T(), A.index(), a.nome).slice(0, 4).map(r => r.id) : [];
+        const id = await A.pickPerson('Quem é ' + (a.nome || 'esta pessoa') + ' na árvore?', { suggest: sug });
+        if (id && T().people[id] && !T().people[id].resumo) est.pessoa = id;
+        continue;
+      }
+      if (v !== 'ok') return false;
+      try {
+        await N.rpc('decidir_acesso', { p_user: a.user_id, p_status: 'aprovado', p_nivel: est.nivel, p_pessoa: est.pessoa, p_contatos: est.contatos, p_fotos: est.fotos });
+        A.toast('Acesso liberado para ' + (a.nome || a.email) + '.');
+        return true;
+      } catch (e) { A.toast('Não foi possível salvar: ' + N.msgErro(e), 'err'); return false; }
+    }
+  }
+
+  /* ------------------------------------------------ lixeira */
+  function htmlLixeira() {
+    const l = dados.lixeira || [];
+    if (!l.length) return '<p class="muted">A lixeira está vazia.</p>';
+    return `<p class="muted">Pessoas excluídas ficam aqui até você restaurar ou excluir de vez. As fotos delas também ficam guardadas.</p>
+      <ul class="alist">${l.map(x => `<li class="aitem"><div class="ahead"><b>${esc(x.nome || x.pessoa_id)}</b><small class="muted">excluída em ${quando(x.apagado_em)} por ${esc(x.apagado_por || '')}${x.pedido_por ? ' · pedido de ' + esc(x.pedido_por) : ''}</small></div>
+        <div class="row wrap"><button class="btn pri sm" data-lx="restaurar" data-id="${x.id}">Restaurar</button><button class="btn ghost sm danger" data-lx="apagar" data-id="${x.id}">Excluir de vez</button></div></li>`).join('')}</ul>
+      <div class="row end"><button class="btn ghost danger sm" data-lx="esvaziar">Esvaziar a lixeira</button></div>`;
+  }
+  async function apagarDeVez(ids) {
+    const caminhos = [];
+    for (const id of ids) {
+      try {
+        const r = await N.rpc('ler_lixeira', { p_id: id });
+        const p = r && r.snapshot && r.snapshot.pessoa;
+        if (p) for (const f of [p.photo].concat(p.fotos || [])) if (f && f.path) caminhos.push(f.path);
+      } catch (e) { /* segue */ }
+    }
+    if (caminhos.length) { try { await N.sb.storage.from('fotos').remove(caminhos); } catch (e) { /* fotos ficam; sem problema */ } }
+    await N.rpc('apagar_da_lixeira', { p_ids: ids });
+  }
+
+  /* ------------------------------------------------ histórico */
+  function resumoRegs(h) {
+    const pes = h.registros.filter(r => r.t === 'pessoas');
+    const outros = h.registros.length - pes.length;
+    const nomes = pes.slice(0, 4).map(r => (r.a === 'novo' ? '+ ' : r.a === 'apagado' ? '− ' : '') + (r.nome || r.r)).join(', ');
+    return esc(nomes + (pes.length > 4 ? ` e mais ${pes.length - 4}` : '')) + (outros ? ` <small class="muted">(${outros} ${outros === 1 ? 'outro registro' : 'outros registros'})</small>` : '');
+  }
+  function htmlHistorico() {
+    const l = dados.historico || [];
+    if (!l.length) return '<p class="muted">Nenhuma alteração registrada ainda.</p>';
+    return `<p class="muted">Tudo o que foi gravado na árvore, de quem e quando. “Desfazer” volta a alteração inteira, se ninguém mexeu nos mesmos registros depois.</p>
+      <ul class="hlist">${l.map(h => `<li class="${h.desfeito ? 'desf' : ''}"><div class="ahead"><b>${esc(h.descricao || 'Alteração')}</b><small class="muted">${quando(h.quando)} · ${esc(h.quem || '')}</small></div>
+        <div>${resumoRegs(h)}</div>
+        <div class="row wrap">${h.desfeito ? '<span class="badge">desfeito</span>' : `<button class="btn sm" data-hs="desfazer" data-l="${esc(h.lote)}">Desfazer</button>`}<button class="btn ghost sm" data-hs="ver" data-l="${esc(h.lote)}">Detalhes</button></div></li>`).join('')}</ul>
+      ${dados.histFim ? '' : '<div class="row center"><button class="btn" data-hs="mais">Carregar mais</button></div>'}`;
+  }
+  async function detalhesLote(lote) {
+    let regs = [];
+    try { regs = await N.rpc('historico_lote', { p_lote: lote }); } catch (e) { A.toast('Não foi possível abrir: ' + N.msgErro(e), 'err'); return; }
+    const TAB = { pessoas: 'Pessoa', familias: 'União', fontes: 'Fonte', privado: 'Contatos', meta: 'Configuração' };
+    const linha = (r) => {
+      const a = r.antes || {}, d = r.depois || {};
+      const nome = r.t === 'pessoas' ? AF.fullName(r.depois || r.antes || {}) : r.t === 'familias' ? [d.husb || a.husb, d.wife || a.wife].filter(Boolean).map(x => nomeDe(x)).join(' e ') : r.r;
+      let o;
+      if (!r.antes) o = 'criado';
+      else if (!r.depois) o = 'apagado';
+      else {
+        const chaves = Array.from(new Set(Object.keys(a).concat(Object.keys(d)))).filter(k => JSON.stringify(a[k]) !== JSON.stringify(d[k]));
+        const LAB = { given: 'prenome', surname: 'sobrenome', nick: 'apelido', married: 'sobrenome de casada', sex: 'sexo', events: 'eventos', notes: 'notas', famc: 'pais', fams: 'uniões', children: 'filhos', husb: 'marido', wife: 'esposa', photo: 'foto', fotos: 'galeria', deceased: 'falecido', cid2: 'cidadania', emails: 'e-mails', phones: 'telefones', cites: 'fontes', name: 'nome da árvore', root: 'pessoa central' };
+        o = 'alterado: ' + (chaves.map(k => LAB[k] || k).join(', ') || '—');
+      }
+      return `<li><b>${esc(TAB[r.t] || r.t)}</b> ${esc(nome || r.r)} <small class="muted">— ${esc(o)}</small></li>`;
+    };
+    await A.modal(`<h2>Detalhes da alteração</h2><ul class="slist">${regs.map(linha).join('')}</ul><div class="row end"><button class="btn" data-close="">Fechar</button></div>`);
+  }
+
+  /* ------------------------------------------------ cliques */
+  async function clique(e) {
+    const t = e.target;
+    const aba = t.closest('[data-adm]'); if (aba) return abrir(aba.dataset.adm);
+    const verP = t.closest('[data-ver]');
+    if (verP) { if (T().people[verP.dataset.ver]) A.openPerson(verP.dataset.ver); else A.toast('Esta pessoa não está mais na árvore.'); return; }
+    const ac = t.closest('[data-ac]');
+    if (ac) {
+      const a = (dados.acessos || []).find(x => x.user_id === ac.dataset.u); if (!a) return;
+      if (ac.dataset.ac === 'aprovar') { if (await dialogoAcesso(a)) abrir(S.opts.adm); return; }
+      const st = ac.dataset.ac === 'recusar' ? 'recusado' : 'bloqueado';
+      const ok = await A.confirm(st === 'recusado' ? 'Recusar o pedido?' : 'Suspender o acesso?', st === 'recusado' ? esc(a.nome || a.email) + ' não verá a árvore. Ele pode pedir de novo.' : esc(a.nome || a.email) + ' perde o acesso na hora. Você pode liberar de novo depois.', st === 'recusado' ? 'Recusar' : 'Suspender', true);
+      if (!ok) return;
+      try { await N.rpc('decidir_acesso', { p_user: a.user_id, p_status: st, p_nivel: a.nivel, p_pessoa: a.pessoa_id, p_contatos: false, p_fotos: false }); abrir(S.opts.adm); }
+      catch (err) { A.toast('Não deu certo: ' + N.msgErro(err), 'err'); }
+      return;
+    }
+    const sg = t.closest('[data-sg]');
+    if (sg) {
+      const s = (dados.sugestoes || []).find(x => String(x.id) === sg.dataset.id); if (!s) return;
+      sg.disabled = true;
+      try { await decidirSugestao(s, sg.dataset.sg); } finally { sg.disabled = false; }
+      abrir('aprovacoes');
+      return;
+    }
+    const lx = t.closest('[data-lx]');
+    if (lx) {
+      const item = (dados.lixeira || []).find(x => String(x.id) === lx.dataset.id);
+      if (lx.dataset.lx === 'restaurar' && item) { await N.atualizarSePreciso(); if (await N.restaurar(item)) abrir('lixeira'); }
+      else if (lx.dataset.lx === 'apagar' && item) {
+        if (!await A.confirm('Excluir de vez?', esc(item.nome || '') + ' e as fotos dela serão apagadas para sempre. Isso não pode ser desfeito.', 'Excluir de vez', true)) return;
+        try { await apagarDeVez([item.id]); A.toast('Excluída de vez.'); } catch (err) { A.toast('Não deu certo: ' + N.msgErro(err), 'err'); }
+        abrir('lixeira');
+      } else if (lx.dataset.lx === 'esvaziar') {
+        const ids = (dados.lixeira || []).map(x => x.id);
+        if (!ids.length || !await A.confirm('Esvaziar a lixeira?', ids.length + (ids.length === 1 ? ' pessoa será apagada' : ' pessoas serão apagadas') + ' para sempre, com as fotos. Isso não pode ser desfeito.', 'Esvaziar', true)) return;
+        try { await apagarDeVez(ids); A.toast('Lixeira esvaziada.'); } catch (err) { A.toast('Não deu certo: ' + N.msgErro(err), 'err'); }
+        abrir('lixeira');
+      }
+      return;
+    }
+    const hs = t.closest('[data-hs]');
+    if (hs) {
+      if (hs.dataset.hs === 'ver') return detalhesLote(hs.dataset.l);
+      if (hs.dataset.hs === 'mais') {
+        const l = dados.historico || []; const ult = l[l.length - 1];
+        try { const mais = await N.rpc('historico_lotes', { p_limite: 40, p_antes: ult ? ult.quando : null }); dados.historico = l.concat(mais); dados.histFim = mais.length < 40; desenhar(); }
+        catch (err) { A.toast('Não deu certo: ' + N.msgErro(err), 'err'); }
+        return;
+      }
+      if (hs.dataset.hs === 'desfazer') {
+        const h = (dados.historico || []).find(x => x.lote === hs.dataset.l); if (!h) return;
+        if (!await A.confirm('Desfazer “' + (h.descricao || 'alteração') + '”?', 'Os registros voltam a ser como eram antes desta alteração. O próprio desfazer também fica no histórico.', 'Desfazer')) return;
+        try { await N.enviar(); await N.rpc('desfazer_lote', { p_lote: h.lote }); await N.recarregar(); A.toast('Alteração desfeita.'); }
+        catch (err) {
+          if (/alterado_depois/.test(String(err && err.message))) A.toast('Não dá para desfazer: alguém mexeu nos mesmos registros depois. Desfaça antes as alterações mais novas.', 'err');
+          else A.toast('Não deu certo: ' + N.msgErro(err), 'err');
+        }
+        abrir('historico');
+      }
+    }
+  }
+
+  async function decidirSugestao(s, acao) {
+    const d = s.dados || {};
+    try {
+      if (acao === 'recusar') {
+        const v = await A.modal(`<h2>Recusar?</h2><label>Motivo para ${esc(s.autor_nome || 'quem enviou')} (opcional)<textarea id="rcNota" rows="2" maxlength="300"></textarea></label>
+          <div class="row end"><button class="btn" data-close="">Cancelar</button><button class="btn danger" data-act="ok">Recusar</button></div>`, {
+          onMount(box, close) { box.addEventListener('click', (e) => { if (e.target.closest('[data-act="ok"]')) close({ n: $('#rcNota', box).value.trim() }); }); }
+        });
+        if (!v) return;
+        if (s.tipo === 'foto' && d.caminho) { try { await N.sb.storage.from('fotos').remove([d.caminho]); } catch (e) { /* segue */ } }
+        await N.rpc('decidir_sugestao', { p_id: s.id, p_status: 'recusada', p_nota: v.n || null });
+        A.toast('Recusada.');
+        return;
+      }
+      await N.atualizarSePreciso();
+      const t = T();
+      if (!t.people[s.pessoa_id]) { A.toast('Esta pessoa não está mais na árvore; recuse a sugestão.', 'err'); return; }
+      if (acao === 'foto-principal' || acao === 'foto-galeria') {
+        const ext = (String(d.caminho).split('.').pop() || 'jpg').toLowerCase();
+        const novo = `${s.pessoa_id}/${String(d.caminho).split('/').pop().replace(/\.[^.]+$/, '')}.${ext}`;
+        const { error } = await N.sb.storage.from('fotos').move(d.caminho, novo);
+        if (error) throw error;
+        const copias = [];
+        for (const o of (d.outras || []).filter(x => t.people[x] && !t.people[x].resumo)) {
+          const dest = `${o}/${novo.split('/').pop().replace(/\.[^.]+$/, '')}-${Math.random().toString(16).slice(2, 8)}.${ext}`;
+          const r = await N.sb.storage.from('fotos').copy(novo, dest);
+          if (!r.error) copias.push([o, dest]);
+        }
+        const b = A.batch('Foto de ' + A.name(s.pessoa_id));
+        const cur = t.people[s.pessoa_id];
+        if (acao === 'foto-principal' || !cur.photo) AF.updatePerson(b, s.pessoa_id, { photo: { path: novo }, fotos: cur.photo ? (cur.fotos || []).concat([cur.photo]) : (cur.fotos || []) });
+        else AF.updatePerson(b, s.pessoa_id, { fotos: (cur.fotos || []).concat([{ path: novo }]) });
+        for (const [o, pth] of copias) { const po = t.people[o]; if (!po.photo) AF.updatePerson(b, o, { photo: { path: pth } }); else AF.updatePerson(b, o, { fotos: (po.fotos || []).concat([{ path: pth }]) }); }
+        await N.gravarAgora(b, 'Foto de ' + A.name(s.pessoa_id) + ' (enviada por ' + (s.autor_nome || '') + ')', { sugestao: { id: s.id, status: 'aprovada' } });
+        A.toast('Foto aprovada.');
+      } else if (acao === 'excluir') {
+        if (!await A.confirm('Excluir ' + nomeDe(s.pessoa_id) + '?', 'A pessoa sai da árvore e vai para a lixeira, de onde pode ser restaurada.', 'Excluir', true)) return;
+        if (await N.excluirPessoa(s.pessoa_id, s)) A.toast('Excluída e guardada na lixeira.');
+      } else if (acao === 'editar') {
+        const prop = d.pessoa || {};
+        const campos = {};
+        for (const k of ['given', 'surname', 'nick', 'married', 'sex', 'cid2', 'deceased', 'events', 'notes', 'emails', 'phones']) if (k in prop) campos[k] = prop[k];
+        if (Array.isArray(campos.events)) campos.events = campos.events.filter(x => x && typeof x === 'object' && typeof x.type === 'string').slice(0, 60);
+        for (const k of ['emails', 'phones']) if (k in campos) campos[k] = (Array.isArray(campos[k]) ? campos[k] : []).map(String).slice(0, 10);
+        const b = A.batch('Correção de ' + A.name(s.pessoa_id));
+        AF.updatePerson(b, s.pessoa_id, campos);
+        await N.gravarAgora(b, 'Correção de ' + A.name(s.pessoa_id) + ' (sugerida por ' + (s.autor_nome || '') + ')', { sugestao: { id: s.id, status: 'aprovada' } });
+        A.toast('Correções aplicadas.');
+      }
+    } catch (e) { A.toast('Não deu certo: ' + N.msgErro(e), 'err'); }
+  }
+})();
