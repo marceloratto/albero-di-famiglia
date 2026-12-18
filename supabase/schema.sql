@@ -323,6 +323,7 @@ begin
     raise exception 'sem_permissao' using errcode = '42501';
   end if;
   if lote is null or jsonb_typeof(lote) <> 'object' then raise exception 'lote_invalido'; end if;
+  if pg_column_size(lote) > 5000000 then raise exception 'lote_grande'; end if;
   contatos := dono or exists (select 1 from public.perfis where user_id = uid and ver_contatos);
   if not dono and (lote ? 'meta' or lote ? 'lixeira' or lote ? 'restaurar' or lote ? 'sugestao') then
     raise exception 'sem_permissao' using errcode = '42501';
