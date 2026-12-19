@@ -1406,6 +1406,24 @@
     parts.push(cur);
     return parts.map((p, i) => (i ? ' ' : '') + p).join('\r\n');
   }
+  // título e parentesco de um aviso (usado no calendário e nas notificações)
+  function avisoTexto(tree, e) {
+    const pad = (n) => String(n).padStart(2, '0');
+    const p = tree.people[e.ids[0]]; if (!p) return null;
+    const nm = fullName(p);
+    const data = (e.d ? pad(e.d) + '/' : '') + pad(e.m) + (e.y ? '/' + e.y : '');
+    let title, desc;
+    if (e.kind === 'nasc') { title = (e.alive ? 'Aniversário de ' : 'Lembrança: nascimento de ') + nm; desc = 'Nasceu em ' + data; }
+    else if (e.kind === 'falec') { title = 'Lembrança: falecimento de ' + nm; desc = 'Faleceu em ' + data; }
+    else { const q = tree.people[e.ids[1]]; title = 'Aniversário de casamento: ' + (p.given || nm).split(' ')[0] + ' e ' + (q ? (q.given || fullName(q)).split(' ')[0] : ''); desc = fullName(p) + ' e ' + (q ? fullName(q) : '') + ' casaram em ' + data; }
+    let rel = '';
+    const root = tree.meta.root;
+    if (root && tree.people[root] && root !== e.ids[0]) {
+      const r = relationship(tree, root, e.ids[0]);
+      if (r && r.kind !== 'nenhum' && r.kind !== 'caminho') rel = r.label + (r.ofVia ? ' (' + r.viaLabel + ')' : ' de ' + (fullName(tree.people[root]).split(' ')[0]));
+    }
+    return { title, desc, rel };
+  }
   function toICS(tree, evs, opts) {
     opts = opts || {};
     const pad = (n) => String(n).padStart(2, '0');
@@ -1416,19 +1434,10 @@
     const antes = opts.antes || 0;
     const L = ['BEGIN:VCALENDAR', 'VERSION:2.0', 'PRODID:-//Albero di Famiglia//Avisos//PT', 'CALSCALE:GREGORIAN', 'METHOD:PUBLISH',
       'X-WR-CALNAME:' + icsText(opts.name || 'Albero di Famiglia'), 'X-WR-CALDESC:' + icsText('Aniversários, casamentos e lembranças da árvore')];
-    const root = tree.meta.root;
     for (const e of evs) {
-      const p = tree.people[e.ids[0]]; if (!p) continue;
-      const nm = fullName(p);
-      let title, desc;
-      const data = (e.d ? pad(e.d) + '/' : '') + pad(e.m) + (e.y ? '/' + e.y : '');
-      if (e.kind === 'nasc') { title = (e.alive ? 'Aniversário de ' : 'Lembrança: nascimento de ') + nm; desc = 'Nasceu em ' + data; }
-      else if (e.kind === 'falec') { title = 'Lembrança: falecimento de ' + nm; desc = 'Faleceu em ' + data; }
-      else { const q = tree.people[e.ids[1]]; title = 'Aniversário de casamento: ' + (p.given || nm).split(' ')[0] + ' e ' + (q ? (q.given || fullName(q)).split(' ')[0] : ''); desc = fullName(p) + ' e ' + (q ? fullName(q) : '') + ' casaram em ' + data; }
-      if (root && tree.people[root] && root !== e.ids[0]) {
-        const r = relationship(tree, root, e.ids[0]);
-        if (r && r.kind !== 'nenhum' && r.kind !== 'caminho') desc += ' · ' + r.label + (r.ofVia ? ' (' + r.viaLabel + ')' : ' de ' + (fullName(tree.people[root]).split(' ')[0]));
-      }
+      const tx = avisoTexto(tree, e); if (!tx) continue;
+      const title = tx.title; let desc = tx.desc;
+      if (tx.rel) desc += ' · ' + tx.rel;
       const leap = e.m === 2 && e.d === 29;
       const st = occurrence(yNow, e.m, e.d);
       const en = new Date(st.getFullYear(), st.getMonth(), st.getDate() + 1);
@@ -1474,7 +1483,7 @@
     buildIndex, search, ancestorsWithDepth, descendantsOf, sosaNumbers,
     relationship, bloodRelation, bloodLabel, stepLabel, shortestPath, ancestorWord,
     placeParts, placeIndex, stats, qualityIssues, findDuplicates, similarity,
-    AVISO_PADRAO, GRAU_TXT, avisoCfg, bloodWithin, avisoPeople, avisoEvents, upcoming, toICS, exactDay,
+    AVISO_PADRAO, GRAU_TXT, avisoCfg, bloodWithin, avisoPeople, avisoEvents, upcoming, toICS, avisoTexto, exactDay,
     bucketOf, bucketCountFor, toBuckets, csvCell, idCompare
   };
   if (typeof module !== 'undefined' && module.exports) module.exports = AF; else global.AF = AF;

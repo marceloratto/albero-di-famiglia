@@ -496,9 +496,11 @@
     const v = await A.modal(`<h2>${esc(AF.fullName(p))}</h2>
       <p style="text-align:center"><img src="${esc(src)}" alt="" style="max-width:100%;max-height:60vh;border-radius:8px"></p>
       <div class="row end wrap">
+        ${dono || A.nuvem.podeEnviarFoto() ? `<button class="btn" data-close="ajustar">${dono ? 'Ajustar foto' : 'Sugerir ajuste'}</button>` : ''}
         ${ed && i >= 0 ? `<button class="btn pri" data-close="main">Tornar principal</button>` : ''}
         ${dono ? `<button class="btn danger" data-close="del">Tirar da galeria</button>` : ''}
         <button class="btn" data-close="">Fechar</button></div>`);
+    if (v === 'ajustar') return A.nuvem.ajustarFoto(id, i);
     if (!v || !A.guard()) return;
     const fotos = (p.fotos || []).slice();
     if (v === 'main') {

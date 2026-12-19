@@ -426,6 +426,7 @@
           <div class="row"><button class="btn sm ghost" id="avMore">Ver mais adiante</button></div></section>
         <div class="grid2">
           <section class="panel"><h2>De quem receber</h2>
+            <p class="muted">Escolha até que grau de parentesco quer ser lembrado. Para incluir ou tirar alguém em particular, use <b>Escolher pessoas</b>, logo abaixo, ou a seção Avisos no cadastro de cada pessoa.</p>
             <label class="rng">Até que grau de parentesco <span class="row"><input type="range" id="avGrau" min="1" max="6" step="1"><output id="avGrauOut"></output></span></label>
             <p class="muted" id="avGrauTxt"></p>
             <fieldset class="seg vlist"><legend>Tipos de aviso</legend>
@@ -438,17 +439,21 @@
               <label><input type="checkbox" id="avVivos"> Aniversário só de quem está vivo</label></fieldset>
             <label>Lembrar falecimentos<select id="avFalAnos"><option value="10">de quem faleceu há até 10 anos</option><option value="20">de quem faleceu há até 20 anos</option><option value="30">de quem faleceu há até 30 anos</option><option value="50">de quem faleceu há até 50 anos</option><option value="0">de todos</option></select></label>
             <p class="count" id="avCount"></p>
-            <div class="row wrap"><button class="btn sm" id="avToggleList">Ver e ajustar a lista</button><button class="btn sm ghost" id="avAddAlways">+ Incluir alguém de fora</button></div>
+            <div class="row wrap"><button class="btn sm pri" id="avToggleList">Escolher pessoas (Sempre / Nunca)</button><button class="btn sm ghost" id="avAddAlways">+ Incluir alguém de fora</button></div>
             <div id="avExc"></div>
           </section>
-          <section class="panel"><h2>Avisos no celular</h2>
-            <p>O programa gera um calendário com esses avisos. Eles se repetem todo ano e tocam um alerta no horário que você escolher.</p>
-            <div class="two"><label>Horário do alerta<select id="avHora">${[6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20].map(h => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('')}</select></label>
+          <section class="panel" id="avCel"><h2>Avisos no celular</h2>
+            <p>No dia de cada aniversário, casamento ou lembrança, o celular mostra uma notificação no horário escolhido (horário de Brasília). Suas escolhas ficam na sua conta e valem em todos os seus aparelhos.</p>
+            <div class="two"><label>Horário do aviso<select id="avHora">${[6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20].map(h => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('')}</select></label>
             <label>Também avisar antes<select id="avAntes"><option value="0">não</option><option value="1">1 dia antes</option><option value="2">2 dias antes</option><option value="7">1 semana antes</option></select></label></div>
-            <div class="row wrap"><button class="btn pri" id="avIcs">Baixar calendário para o celular</button></div>
-            <ol class="steps"><li><b>iPhone:</b> abra o arquivo baixado e toque em <b>Adicionar todos</b>. Vale criar antes uma agenda “Família” no app Calendário e escolhê-la na hora de adicionar.</li>
-              <li><b>Android:</b> no computador, abra o Google Agenda › Configurações › <b>Importar</b> e escolha o arquivo. O celular recebe os alertas pela conta Google.</li>
-              <li>Quando mudar a lista, baixe de novo. No iPhone, apague a agenda antiga antes de importar, para não duplicar.</li></ol>
+            <div id="avPush" class="pushbox" aria-live="polite"><p class="muted">Verificando este aparelho…</p></div>
+            <details class="alt"><summary>Prefere usar a agenda do celular?</summary>
+              <p>Outra opção é colocar os avisos no app de agenda. Eles se repetem todo ano, mas não acompanham as mudanças da árvore: quando a lista mudar, é preciso baixar de novo.</p>
+              <div class="row wrap"><button class="btn" id="avIcs">Baixar calendário (.ics)</button></div>
+              <ol class="steps"><li><b>iPhone:</b> abra este site no iPhone, toque no botão, abra o arquivo baixado e toque em <b>Adicionar todos</b>.</li>
+                <li><b>Android:</b> no computador, abra o Google Agenda › Configurações › <b>Importar</b> e escolha o arquivo.</li>
+                <li>Ao baixar de novo no iPhone, apague a agenda antiga antes, para não duplicar.</li></ol>
+            </details>
           </section>
         </div>
         <section class="panel" id="avListBox" hidden><h2>Pessoas nos avisos</h2><p class="muted">“Automático” segue o grau escolhido acima; “Sempre” e “Nunca” valem só para a pessoa.</p><input id="avListQ" type="search" placeholder="Filtrar por nome"><div id="avList"></div></section>
@@ -479,10 +484,48 @@
         if (e.target.closest('#avMore')) { this.days = (this.days || 60) + 90; this.upcoming(); return; }
         if (e.target.closest('#avAddAlways')) { const id = await A.pickPerson('Receber avisos de quem?', {}); if (id) A.setAviso(id, 'sempre'); return; }
         if (e.target.closest('#avIcs')) { this.ics(); return; }
+        const pb = e.target.closest('[data-push]');
+        if (pb) {
+          const a = pb.dataset.push; const N = A.nuvem;
+          if (a === 'ativar') { const p = N.push.ativar(); pb.disabled = true; this.pushBox(await p); return; }
+          if (a === 'desligar') { this.pushBox(await N.push.desligar()); return; }
+          if (a === 'testar') { await N.push.testar(); return; }
+          if (a === 'rever') { this.pushBox(); return; }
+        }
         const r = e.target.closest('[data-go]'); if (r) A.setFocus(r.dataset.go, { drawer: true });
       });
       $('#avListQ', root).addEventListener('input', () => this.list());
       this.days = 60;
+      this.pushBox();
+    },
+    // o quadro que liga as notificações neste aparelho
+    async pushBox(est) {
+      const box = $('#avPush'); if (!box || !A.nuvem.push) return;
+      est = est || await A.nuvem.push.estado();
+      const dono = A.isDono();
+      const H = {
+        desligado: `<p><b>Receber os avisos neste aparelho</b></p>
+          <p class="muted">Ao tocar no botão, o aparelho pergunta se pode mostrar notificações. Toque em <b>Permitir</b>.</p>
+          <div class="row wrap"><button class="btn pri" data-push="ativar">Receber avisos neste aparelho</button></div>`,
+        ativo: `<p class="ok">✓ <b>Avisos ligados neste aparelho.</b></p>
+          <p class="muted">Ligue também nos seus outros aparelhos, se quiser: entre com a mesma conta e toque no botão desta aba.</p>
+          <div class="row wrap"><button class="btn" data-push="testar">Testar agora</button><button class="btn ghost" data-push="desligar">Desligar neste aparelho</button></div>
+          ${dono ? '<p class="muted">Os avisos saem pelo envio automático do repositório de backup no GitHub. Se nada chegar no horário, veja se o envio está ligado lá (README do backup).</p>' : ''}`,
+        negado: `<p><b>As notificações estão bloqueadas para este site.</b></p>
+          <ol class="steps"><li><b>iPhone:</b> Ajustes › Notificações › Albero › ligue <b>Permitir Notificações</b>.</li>
+            <li><b>Android (Chrome):</b> toque no ícone à esquerda do endereço › Permissões › <b>Notificações</b> › Permitir.</li>
+            <li><b>Computador:</b> clique no ícone à esquerda do endereço e libere as notificações.</li></ol>
+          <div class="row"><button class="btn" data-push="rever">Já liberei</button></div>`,
+        'ios-instalar': `<p><b>No iPhone, os avisos só chegam com o programa na Tela de Início.</b></p>
+          <ol class="steps"><li>No Safari, toque em <b>Compartilhar</b> (o quadrado com a seta para cima).</li>
+            <li>Escolha <b>Adicionar à Tela de Início</b> e toque em Adicionar.</li>
+            <li>Abra o programa pelo novo ícone, entre com seu e-mail e senha e volte a esta aba <b>Avisos</b>.</li>
+            <li>Toque em <b>Receber avisos neste aparelho</b> e depois em <b>Permitir</b>.</li></ol>`,
+        'ios-antigo': `<p><b>Este iPhone precisa do iOS 16.4 ou mais novo para receber avisos.</b> Atualize o sistema ou use a agenda do celular, logo abaixo.</p>`,
+        'sem-suporte': `<p><b>Este navegador não recebe notificações.</b> No Android, use o Chrome; no computador, Chrome, Edge ou Firefox. Ou use a agenda do celular, logo abaixo.</p>`
+      };
+      box.innerHTML = H[est] || H['sem-suporte'];
+      box.dataset.estado = est;
     },
     grauText(g) {
       const parts = []; for (let i = 1; i <= g; i++) parts.push(AF.GRAU_TXT[i]);
@@ -866,6 +909,7 @@
       ${A.isDono() ? '<button class="btn" data-close="admin">Administração (acessos, aprovações, lixeira, histórico)</button>' : ''}
       ${A.isDono() ? '<button class="btn" data-close="import">Importar pacote, GEDCOM ou backup…</button>' : ''}
       ${!A.isDono() ? '<button class="btn" data-close="sugestoes">Minhas sugestões</button>' : ''}
+      <button class="btn" data-close="avisos">Avisos de aniversário (quem lembrar e notificações no celular)</button>
       <button class="btn" data-close="export">Exportar (GEDCOM, backup, CSV)…</button>
       <button class="btn" data-close="settings">Configurações da árvore…</button>
       <button class="btn" data-close="help">Dicas de uso</button>
@@ -874,6 +918,7 @@
     if (v === 'redo') A.redo();
     else if (v === 'import') A.importDialog();
     else if (v === 'admin') A.show('admin');
+    else if (v === 'avisos') A.show('avisos');
     else if (v === 'sugestoes') A.nuvem.minhasSugestoes();
     else if (v === 'conta') A.nuvem.menuConta();
     else if (v === 'export') A.exportDialog();

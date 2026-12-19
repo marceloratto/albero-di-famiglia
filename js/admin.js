@@ -81,7 +81,12 @@
     const autor = esc(s.autor_nome || '');
     const d = s.dados || {};
     let corpo = '', botoes = '';
-    if (s.tipo === 'foto') {
+    if (s.tipo === 'foto' && d.substitui) {
+      const p = T().people[s.pessoa_id];
+      const existe = p && [p.photo].concat(p.fotos || []).some(f => f && f.path === d.substitui);
+      corpo = `<div class="sfoto"><img data-path="${esc(d.substitui)}" alt="Foto atual"><span class="seta" aria-hidden="true">→</span><img data-path="${esc(d.caminho || '')}" alt="Foto ajustada"><div><p><b>Ajuste de uma foto de ${pessoa}</b> enviado por ${autor}.</p>${existe ? '' : '<p class="muted">A foto original não está mais na pessoa; se aprovar, ela entra como foto nova.</p>'}</div></div>`;
+      botoes = existe ? `<button class="btn pri sm" data-sg="foto-ajuste" data-id="${s.id}">Aprovar ajuste</button>` : `<button class="btn pri sm" data-sg="foto-galeria" data-id="${s.id}">Aprovar na galeria</button>`;
+    } else if (s.tipo === 'foto') {
       const outras = (d.outras || []).filter(o => T().people[o]).map(o => esc(nomeDe(o))).join(', ');
       corpo = `<div class="sfoto"><img data-path="${esc(d.caminho || '')}" alt="Foto enviada"><div><p><b>Foto de ${pessoa}</b> enviada por ${autor}${d.principal ? ' — sugerida como <b>principal</b>' : ''}.</p>
         ${outras ? `<p>Também aparecem: ${outras}.</p>` : ''}${d.mensagem ? `<p class="quote">“${esc(d.mensagem)}”</p>` : ''}</div></div>`;
@@ -298,7 +303,7 @@
       await N.atualizarSePreciso();
       const t = T();
       if (!t.people[s.pessoa_id]) { A.toast('Esta pessoa não está mais na árvore; recuse a sugestão.', 'err'); return; }
-      if (acao === 'foto-principal' || acao === 'foto-galeria') {
+      if (acao === 'foto-principal' || acao === 'foto-galeria' || acao === 'foto-ajuste') {
         const ext = (String(d.caminho).split('.').pop() || 'jpg').toLowerCase();
         const novo = `${s.pessoa_id}/${String(d.caminho).split('/').pop().replace(/\.[^.]+$/, '')}.${ext}`;
         const { error } = await N.sb.storage.from('fotos').move(d.caminho, novo);
@@ -311,7 +316,11 @@
         }
         const b = A.batch('Foto de ' + A.name(s.pessoa_id));
         const cur = t.people[s.pessoa_id];
-        if (acao === 'foto-principal' || !cur.photo) AF.updatePerson(b, s.pessoa_id, { photo: { path: novo }, fotos: cur.photo ? (cur.fotos || []).concat([cur.photo]) : (cur.fotos || []) });
+        if (acao === 'foto-ajuste') {
+          const troca = (x) => { const o = Object.assign({}, x, { path: novo }); delete o.src; return o; };
+          if (cur.photo && cur.photo.path === d.substitui) AF.updatePerson(b, s.pessoa_id, { photo: troca(cur.photo) });
+          else AF.updatePerson(b, s.pessoa_id, { fotos: (cur.fotos || []).map(f => (f && f.path === d.substitui ? troca(f) : f)) });
+        } else if (acao === 'foto-principal' || !cur.photo) AF.updatePerson(b, s.pessoa_id, { photo: { path: novo }, fotos: cur.photo ? (cur.fotos || []).concat([cur.photo]) : (cur.fotos || []) });
         else AF.updatePerson(b, s.pessoa_id, { fotos: (cur.fotos || []).concat([{ path: novo }]) });
         for (const [o, pth] of copias) { const po = t.people[o]; if (!po.photo) AF.updatePerson(b, o, { photo: { path: pth } }); else AF.updatePerson(b, o, { fotos: (po.fotos || []).concat([{ path: pth }]) }); }
         await N.gravarAgora(b, 'Foto de ' + A.name(s.pessoa_id) + ' (enviada por ' + (s.autor_nome || '') + ')', { sugestao: { id: s.id, status: 'aprovada' } });

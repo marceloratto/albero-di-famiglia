@@ -21,6 +21,10 @@
 <meta name="theme-color" content="#1f4d36">
 <link rel="icon" type="image/png" href="img/favicon.png">
 <link rel="apple-touch-icon" href="img/icone-180.png">
+<link rel="manifest" href="manifest.webmanifest">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Albero">
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Bodoni+Moda:opsz,wght@6..96,500;6..96,700&family=Titillium+Web:wght@400;600;700&display=swap" rel="stylesheet">
 <style>
@@ -97,6 +101,16 @@ body.sem-acesso .tabs,body.sem-acesso .search,body.sem-acesso .acts,body.sem-ace
 .tbl{border-collapse:collapse;width:100%}.tbl th,.tbl td{border-bottom:1px solid var(--line);padding:8px;text-align:left;vertical-align:top}.tbl th{font-size:13px;color:var(--mute)}
 .fech{margin-top:14px}.fech summary{cursor:pointer;color:var(--mute)}
 .ftprev img{max-width:100%;max-height:240px;border-radius:10px;margin:6px 0}
+.pe-wrap{display:flex;justify-content:center;background:#222;border-radius:10px;padding:0;overflow:hidden;margin:4px 0}
+.pe-wrap canvas{display:block;cursor:grab;touch-action:none;max-width:100%}.pe-wrap canvas:active{cursor:grabbing}
+.pe-wrap canvas:focus-visible{outline:3px solid var(--mi);outline-offset:-3px}
+.pe-dica{margin:4px 0 8px;font-size:14px}
+.pe-ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:8px 16px;margin-bottom:12px}
+.pe-ctl .rng span.row{display:flex;align-items:center;gap:6px;flex-wrap:nowrap}.pe-ctl input[type=range]{flex:1;min-width:0;width:auto}.pe-ctl output{min-width:42px;text-align:right;font-variant-numeric:tabular-nums}
+.sfoto .seta{font-size:22px;color:var(--mute);align-self:center}
+.pushbox{border:1px solid var(--line);border-radius:12px;padding:10px 14px;margin:10px 0;background:var(--panel)}
+.pushbox p{margin:6px 0}.pushbox .ok{color:var(--leaf2)}
+details.alt{margin-top:10px}details.alt summary{cursor:pointer;font-weight:600;padding:4px 0}
 .chip{display:inline-flex;align-items:center;gap:2px;padding:2px 4px 2px 10px;border-radius:14px;background:var(--panel);border:1px solid var(--line2);font-size:14px}
 .flbl{font-size:14px;font-weight:600;color:var(--mute);margin:10px 0 4px}
 .file.ft{position:relative}.file.ft input{position:absolute;inset:0;opacity:0;cursor:pointer;width:100%;height:100%;margin:0}.file.ft span{font-weight:600;color:var(--leaf2)}
@@ -331,18 +345,18 @@ body.modal-open{overflow:hidden}
 
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
-<script src="js/core.js"></script>
-<script src="js/app1.js"></script>
-<script src="js/flags.js"></script>
-<script src="js/app2.js"></script>
-<script src="js/quadro.js"></script>
+<script src="js/core.js?v=ed9e23edf1"></script>
+<script src="js/app1.js?v=9864f2f328"></script>
+<script src="js/flags.js?v=eac0abb0a6"></script>
+<script src="js/app2.js?v=23a0490188"></script>
+<script src="js/quadro.js?v=ec70903222"></script>
 <script>
 { const top = document.getElementById('top');
   const setH = () => document.documentElement.style.setProperty('--hdr', top.offsetHeight + 'px');
   const ro = new ResizeObserver(setH); ro.observe(top); setH(); }
 </script>
-<script src="js/nuvem.js"></script>
-<script src="js/admin.js"></script>
-<script src="js/app3.js"></script>
+<script src="js/nuvem.js?v=6dd78d7ab7"></script>
+<script src="js/admin.js?v=a7fa86dfe6"></script>
+<script src="js/app3.js?v=3c561b1ebe"></script>
 </body>
 </html>

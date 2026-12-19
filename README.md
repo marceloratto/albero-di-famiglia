@@ -52,8 +52,26 @@ Mesmo quem souber mexer no navegador não consegue ver nem gravar além do que f
 2. Mande o endereço do site para a família. Os pedidos aparecem em **Administração**.
 
 ### 4. Backup e avisos (recomendado)
-Use o repositório privado `albero-di-famiglia-backup`: ele copia dados e fotos todo dia e abre um aviso
-(que o GitHub manda por e-mail) quando há algo esperando sua aprovação. As instruções estão no README dele.
+Use o repositório privado `albero-di-famiglia-backup`: ele copia dados e fotos todo dia, abre um aviso
+(que o GitHub manda por e-mail) quando há algo esperando sua aprovação e envia os avisos de aniversário
+para os celulares. As instruções estão no README dele.
+
+## Avisos de aniversário no celular
+Cada pessoa escolhe, na aba **Avisos** (ou no menu **⋯ › Avisos de aniversário**), de quem quer ser lembrada,
+os tipos de aviso e o horário. As escolhas ficam na conta dela e valem em todos os aparelhos.
+
+Para receber as notificações, cada um toca em **Receber avisos neste aparelho** e depois em **Permitir**:
+- **Android e computador:** direto no navegador (Chrome, Edge, Firefox).
+- **iPhone/iPad (iOS 16.4 ou mais novo):** primeiro, no Safari, **Compartilhar › Adicionar à Tela de Início**;
+  depois abra pelo ícone novo, entre com e-mail e senha e toque no botão na aba Avisos.
+
+O envio sai do repositório de backup (fluxo **Avisos no celular**), nos horários que dá para escolher (de 6h a 12h, 14h, 16h, 18h e 20h de Brasília);
+cada pessoa recebe uma vez por dia, a partir do horário que escolheu.
+
+## Atualizações do programa
+Quando uma atualização mexer no banco (o arquivo `supabase/schema.sql` muda), abra o Supabase ›
+**SQL Editor › New query**, cole o arquivo inteiro de novo e clique em **Run**. Pode rodar quantas vezes quiser:
+ele só cria o que falta e não apaga dados.
 
 ## Senha esquecida
 Para o botão “Esqueci a senha” e a confirmação de e-mail funcionarem, ligue um e-mail próprio em
@@ -62,10 +80,11 @@ Enquanto isso não estiver ligado, quem esquecer a senha pode criar outra conta 
 
 ## Plano gratuito do Supabase
 O plano gratuito basta para a árvore, mas o Supabase pausa projetos que ficam uma semana sem uso.
-O backup diário também usa o banco, o que ajuda a evitar a pausa. Se pausar, é só retomar no painel do Supabase.
+O backup diário e o envio dos avisos também usam o banco, o que ajuda a evitar a pausa. Se pausar, é só retomar no painel do Supabase.
 
 ## Estrutura
 - `index.html`, `js/`, `img/`: o programa.
 - `vendor/supabase.js`: biblioteca oficial do Supabase (supabase-js).
-- `supabase/schema.sql`: tabelas, regras de acesso, fotos e histórico.
+- `supabase/schema.sql`: tabelas, regras de acesso, fotos, histórico e avisos.
+- `sw.js` e `manifest.webmanifest`: recebem as notificações e permitem pôr o programa na tela de início.
 - `config.js`: endereço do projeto e chave pública.

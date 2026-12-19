@@ -84,16 +84,45 @@ create table if not exists public.historico (
 create index if not exists historico_lote on public.historico(lote);
 create index if not exists historico_quando on public.historico(quando desc);
 
+-- avisos de aniversário: a escolha de cada usuário (vale em todos os aparelhos dele)
+create table if not exists public.avisos_usuario (
+  user_id uuid primary key references auth.users(id) on delete cascade,
+  dados jsonb not null default '{}'::jsonb,
+  atualizado_em timestamptz not null default now()
+);
+alter table public.avisos_usuario add column if not exists ultimo_envio date;
+
+-- notificações no celular: cada aparelho que aceitou receber avisos
+create table if not exists public.push_inscricoes (
+  endpoint text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  chaves jsonb not null,
+  aparelho text,
+  criado_em timestamptz not null default now(),
+  visto_em timestamptz not null default now()
+);
+create index if not exists push_inscricoes_user on public.push_inscricoes(user_id);
+-- par de chaves (VAPID) que assina as notificações; a privada só o envio diário lê
+create table if not exists public.push_chaves (
+  id int primary key default 1 check (id = 1),
+  publica text not null,
+  privada text not null,
+  criado_em timestamptz not null default now()
+);
+
 -- tudo fechado: só as funções (SECURITY DEFINER) leem e gravam
 do $$
 declare t text;
 begin
-  foreach t in array array['config','perfis','pessoas','familias','fontes','privado','meta','sugestoes','lixeira','historico'] loop
+  foreach t in array array['config','perfis','pessoas','familias','fontes','privado','meta','sugestoes','lixeira','historico','avisos_usuario','push_inscricoes','push_chaves'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
-    -- o backup diário (chave secret / service_role) só lê
+    -- o backup e o envio de avisos (chave secret / service_role) leem
     execute format('grant select on public.%I to service_role', t);
   end loop;
+  -- o envio de avisos marca o dia enviado e tira aparelhos que não existem mais
+  grant update (ultimo_envio) on public.avisos_usuario to service_role;
+  grant delete on public.push_inscricoes to service_role;
 end $$;
 
 -- ------------------------------------------------------------ funções internas
@@ -289,7 +318,58 @@ begin
         from public.privado r where contatos or r.id = pf.pessoa_id), '[]'::jsonb));
   end if;
   if nv = 'dono' then res := res || jsonb_build_object('pend', public._pendencias()); end if;
+  res := res || jsonb_build_object('avisos', (select a.dados from public.avisos_usuario a where a.user_id = uid),
+                                   'push', (select k.publica from public.push_chaves k where k.id = 1));
   return res;
+end $$;
+
+-- o dono cria o par de chaves das notificações uma vez (o navegador dele gera)
+create or replace function public.definir_chave_push(p_publica text, p_privada text) returns text
+language plpgsql volatile security definer set search_path = '' as $$
+declare k text;
+begin
+  if not public.eh_dono() then raise exception 'sem_permissao' using errcode = '42501'; end if;
+  if coalesce(p_publica, '') !~ '^[A-Za-z0-9_-]{86,88}$' or coalesce(p_privada, '') !~ '^[A-Za-z0-9_-]{42,44}$' then raise exception 'chave_invalida'; end if;
+  insert into public.push_chaves(id, publica, privada) values (1, p_publica, p_privada) on conflict (id) do nothing;
+  select publica into k from public.push_chaves where id = 1;
+  return k;
+end $$;
+
+-- aparelho que aceitou receber avisos
+create or replace function public.salvar_inscricao(p_endpoint text, p_chaves jsonb, p_aparelho text) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+declare uid uuid := auth.uid();
+begin
+  if uid is null or public.meu_nivel() is null then raise exception 'sem_permissao' using errcode = '42501'; end if;
+  if coalesce(p_endpoint, '') !~ '^https://[^\s]+$' or length(p_endpoint) > 1000 then raise exception 'inscricao_invalida'; end if;
+  if p_chaves is null or coalesce(p_chaves ->> 'p256dh', '') !~ '^[A-Za-z0-9_=-]{80,100}$' or coalesce(p_chaves ->> 'auth', '') !~ '^[A-Za-z0-9_=-]{16,30}$' then
+    raise exception 'inscricao_invalida';
+  end if;
+  insert into public.push_inscricoes(endpoint, user_id, chaves, aparelho)
+  values (p_endpoint, uid, jsonb_build_object('p256dh', p_chaves ->> 'p256dh', 'auth', p_chaves ->> 'auth'), left(coalesce(p_aparelho, ''), 80))
+  on conflict (endpoint) do update set user_id = uid, chaves = excluded.chaves, aparelho = excluded.aparelho, visto_em = now();
+  -- no máximo 10 aparelhos por pessoa: os mais antigos saem
+  delete from public.push_inscricoes where endpoint in (
+    select endpoint from public.push_inscricoes where user_id = uid order by visto_em desc offset 10);
+  return true;
+end $$;
+
+create or replace function public.remover_inscricao(p_endpoint text) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if auth.uid() is null then raise exception 'sem_permissao' using errcode = '42501'; end if;
+  delete from public.push_inscricoes where endpoint = p_endpoint and user_id = auth.uid();
+  return found;
+end $$;
+
+create or replace function public.salvar_avisos(p_dados jsonb) returns boolean
+language plpgsql volatile security definer set search_path = '' as $$
+begin
+  if auth.uid() is null or public.meu_nivel() is null then raise exception 'sem_permissao' using errcode = '42501'; end if;
+  if p_dados is null or jsonb_typeof(p_dados) <> 'object' or pg_column_size(p_dados) > 200000 then raise exception 'dados_invalidos'; end if;
+  insert into public.avisos_usuario(user_id, dados, atualizado_em) values (auth.uid(), p_dados, now())
+  on conflict (user_id) do update set dados = excluded.dados, atualizado_em = now();
+  return true;
 end $$;
 
 -- número que muda a cada gravação (para os aparelhos saberem que há novidade)
@@ -660,7 +740,8 @@ begin
     'public.listar_sugestoes()', 'public.decidir_sugestao(bigint, text, text)', 'public.listar_lixeira()',
     'public.ler_lixeira(bigint)', 'public.apagar_da_lixeira(bigint[])', 'public.historico_lotes(int, timestamptz)',
     'public.historico_lote(uuid)', 'public.desfazer_lote(uuid)', 'public.pendencias()',
-    'public.pode_ler_foto(text)', 'public.pode_enviar_foto(text)'] loop
+    'public.pode_ler_foto(text)', 'public.pode_enviar_foto(text)', 'public.salvar_avisos(jsonb)',
+    'public.definir_chave_push(text, text)', 'public.salvar_inscricao(text, jsonb, text)', 'public.remover_inscricao(text)'] loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);
   end loop;
