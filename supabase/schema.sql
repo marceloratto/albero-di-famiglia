@@ -91,6 +91,8 @@ begin
   foreach t in array array['config','perfis','pessoas','familias','fontes','privado','meta','sugestoes','lixeira','historico'] loop
     execute format('alter table public.%I enable row level security', t);
     execute format('revoke all on public.%I from anon, authenticated', t);
+    -- o backup diário (chave secret / service_role) só lê
+    execute format('grant select on public.%I to service_role', t);
   end loop;
 end $$;
 
