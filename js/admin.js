@@ -61,7 +61,8 @@
   /* ------------------------------------------------ aprovações */
   function campoDiff(atual, prop) {
     const linhas = [];
-    const LAB = { given: 'Prenome', surname: 'Sobrenome', nick: 'Apelido', married: 'Sobrenome de casada', sex: 'Sexo', cid2: 'Segunda cidadania', deceased: 'Falecido(a)', notes: 'Notas', emails: 'E-mails', phones: 'Telefones', events: 'Eventos' };
+    const sx = prop.sex || (atual || {}).sex;
+    const LAB = { given: 'Prenome', surname: 'Sobrenome', nick: 'Apelido', married: A.rotuloCasada(sx), sex: 'Sexo', cid2: 'Segunda cidadania', deceased: A.falecidoTxt(sx), notes: 'Notas', emails: 'E-mails', phones: 'Telefones', events: 'Eventos' };
     const fmt = (k, v) => {
       if (k === 'events') return (v || []).map(e => AF.evLabel(e) + (e.date ? ' ' + AF.fmtDate(e.date) : '') + (e.place ? ' · ' + e.place : '') + (e.value ? ' · ' + e.value : '')).join('; ') || '—';
       if (Array.isArray(v)) return v.join(', ') || '—';
@@ -215,7 +216,7 @@
       else if (!r.depois) o = 'apagado';
       else {
         const chaves = Array.from(new Set(Object.keys(a).concat(Object.keys(d)))).filter(k => JSON.stringify(a[k]) !== JSON.stringify(d[k]));
-        const LAB = { given: 'prenome', surname: 'sobrenome', nick: 'apelido', married: 'sobrenome de casada', sex: 'sexo', events: 'eventos', notes: 'notas', famc: 'pais', fams: 'uniões', children: 'filhos', husb: 'marido', wife: 'esposa', photo: 'foto', fotos: 'galeria', deceased: 'falecido', cid2: 'cidadania', emails: 'e-mails', phones: 'telefones', cites: 'fontes', name: 'nome da árvore', root: 'pessoa central' };
+        const LAB = { given: 'prenome', surname: 'sobrenome', nick: 'apelido', married: 'sobrenome de casamento', sex: 'sexo', events: 'eventos', notes: 'notas', famc: 'pais', fams: 'uniões', children: 'filhos', husb: 'marido', wife: 'esposa', photo: 'foto', fotos: 'galeria', deceased: 'falecido', cid2: 'cidadania', emails: 'e-mails', phones: 'telefones', cites: 'fontes', name: 'nome da árvore', root: 'pessoa central' };
         o = 'alterado: ' + (chaves.map(k => LAB[k] || k).join(', ') || '—');
       }
       return `<li><b>${esc(TAB[r.t] || r.t)}</b> ${esc(nome || r.r)} <small class="muted">— ${esc(o)}</small></li>`;

@@ -533,6 +533,8 @@
       <button class="btn ghost sm" data-del="${i}" aria-label="Remover evento">×</button>
     </div>`;
   }
+  A.rotuloCasada = (sx) => sx === 'M' ? 'Sobrenome de casado' : sx === 'F' ? 'Sobrenome de casada' : 'Sobrenome de casamento';
+  A.falecidoTxt = (sx, ja) => (ja ? 'Já ' : '') + (sx === 'M' ? (ja ? 'falecido' : 'Falecido') : sx === 'F' ? (ja ? 'falecida' : 'Falecida') : (ja ? 'falecido(a)' : 'Falecido(a)'));
   A.renderEditor = (el, id) => {
     const p = T().people[id];
     let d = S.editDraft && S.editDraft.id === id ? S.editDraft : null;
@@ -544,13 +546,13 @@
         <div class="dh"><button type="button" class="x" data-act="cancel" aria-label="Fechar">×</button><h2>${S.sugerindo === id ? 'Sugerir correção' : 'Editar pessoa'}</h2>${S.sugerindo === id ? '<p class="muted">As mudanças vão para o dono da árvore aprovar.</p>' : ''}</div>
         <label>Prenome(s)<input id="e_given" value="${esc(d.given)}"></label>
         <label>Sobrenome<input id="e_surname" value="${esc(d.surname)}"></label>
-        <div class="two"><label>Apelido<input id="e_nick" value="${esc(d.nick)}"></label>
-        <label>Sobrenome de casada<input id="e_married" value="${esc(d.married)}"></label></div>
         <fieldset class="seg"><legend>Sexo</legend>
           ${[['M', 'Masculino'], ['F', 'Feminino'], ['U', 'Não informado']].map(([v, l]) => `<label><input type="radio" name="e_sex" value="${v}"${d.sex === v ? ' checked' : ''}> ${l}</label>`).join('')}
         </fieldset>
+        <div class="two" id="e_nomes"><label>Apelido<input id="e_nick" value="${esc(d.nick)}"></label>
+        <label id="e_marLbl"><span>${A.rotuloCasada(d.sex)}</span><input id="e_married" value="${esc(d.married)}"></label></div>
         <label>Segunda cidadania<select id="e_cid2"><option value="">nenhuma</option>${A.COUNTRIES.map(c => `<option${d.cid2 === c ? ' selected' : ''}>${c}</option>`).join('')}</select></label>
-        <label class="chk"><input type="checkbox" id="e_dead"${d.deceased ? ' checked' : ''}> Falecido(a)</label>
+        <label class="chk"><input type="checkbox" id="e_dead"${d.deceased ? ' checked' : ''}> <span id="e_deadTxt">${A.falecidoTxt(d.sex)}</span></label>
         <h3>Eventos <small class="muted">— datas como 24/06/1971, 06/1971, 1971, c. 1900, antes de 1850, entre 1873 e 1875</small></h3>
         <div id="evList">${d.events.map(evRow).join('')}</div>
         <button type="button" class="btn sm ghost" data-act="addev">+ Evento</button>
@@ -588,6 +590,16 @@
       if ($('#e_phones', form)) d.phones = $('#e_phones', form).value.split('\n').map(s => s.trim()).filter(Boolean);
     };
     form.addEventListener('input', sync);
+    // o campo de sobrenome de casada só aparece para mulheres (ou se já estiver preenchido); os textos seguem o sexo
+    const ajustaSexo = () => {
+      const sx = d.sex, mar = $('#e_marLbl', form);
+      mar.hidden = !(sx === 'F' || d.married);
+      $('span', mar).textContent = A.rotuloCasada(sx);
+      $('#e_nomes', form).classList.toggle('two', !mar.hidden);
+      $('#e_deadTxt', form).textContent = A.falecidoTxt(sx);
+    };
+    form.addEventListener('change', (e) => { if (e.target.name === 'e_sex') { sync(); ajustaSexo(); } });
+    ajustaSexo();
     form.addEventListener('click', (e) => {
       const b = e.target.closest('[data-act],[data-del]'); if (!b) return;
       if (b.dataset.del != null) { sync(); d.events.splice(+b.dataset.del, 1); A.renderEditor(el, id); return; }
@@ -633,7 +645,7 @@
         <div class="two"><label>Prenome(s)<input id="r_given" autofocus></label><label>Sobrenome<input id="r_surname" value="${esc(surnameGuess)}"></label></div>
         <fieldset class="seg"><legend>Sexo</legend>${[['M', 'Masculino'], ['F', 'Feminino'], ['U', 'Não informado']].map(([vv, l]) => `<label><input type="radio" name="r_sex" value="${vv}"${vv === sexPreset ? ' checked' : ''}> ${l}</label>`).join('')}</fieldset>
         <div class="two"><label>Nascimento<input id="r_bdate" placeholder="24/06/1971, c. 1900…"></label><label>Local<input id="r_bplace" list="placesDL2"></label></div>
-        <div class="two"><label>Falecimento<input id="r_ddate" placeholder="se houver"></label><label class="chk"><input type="checkbox" id="r_dead"> Já falecido(a)</label></div>
+        <div class="two"><label>Falecimento<input id="r_ddate" placeholder="se houver"></label><label class="chk"><input type="checkbox" id="r_dead"> <span id="r_deadTxt">${A.falecidoTxt(sexPreset, true)}</span></label></div>
         ${famOptions}
         <div class="row end"><button class="btn" data-close="">Cancelar</button><button class="btn pri" data-act="savenew">Adicionar</button></div>
       </div>
@@ -645,6 +657,7 @@
       </div>
       <datalist id="placesDL2">${allPlaces().map(pl => `<option value="${esc(pl)}">`).join('')}</datalist>`, {
       onMount(box, close) {
+        box.addEventListener('change', (e) => { if (e.target.name === 'r_sex') $('#r_deadTxt', box).textContent = A.falecidoTxt(e.target.value, true); });
         box.addEventListener('click', (e) => {
           const tb = e.target.closest('[data-tab]');
           if (tb) { $$('[data-tab]', box).forEach(x => x.classList.toggle('on', x === tb)); $$('[data-pane]', box).forEach(pn => { pn.hidden = pn.dataset.pane !== tb.dataset.tab; }); const f = box.querySelector(`[data-pane="${tb.dataset.tab}"] input`); if (f) f.focus(); return; }
