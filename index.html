@@ -131,10 +131,11 @@ details.alt{margin-top:10px}details.alt summary{cursor:pointer;font-weight:600;p
     </div>
   </div>
   <nav class="tabs" id="tabs" aria-label="Visualizações">
-    <a href="#familia" class="on">Família</a><a href="#arvore">Ascendentes</a><a href="#descendentes">Descendentes</a><a href="#leque">Leque</a><a href="#quadro">Quadro</a><a href="#linha-do-tempo">Linha do tempo</a><a href="#lista">Lista e filtros</a><a href="#lugares">Lugares</a><a href="#sobrenomes">Sobrenomes</a><a href="#parentesco">Parentesco</a><a href="#avisos">Avisos</a><a href="#estatisticas">Estatísticas</a><a href="#revisao">Revisão</a><a href="#admin" id="tabAdmin" hidden>Administração</a>
+    <a href="#familia" class="on">Família</a><a href="#arvore">Ascendentes</a><a href="#descendentes">Descendentes</a><a href="#leque">Leque</a><a href="#quadro">Quadro</a><a href="#linha-do-tempo">Linha do tempo</a><a href="#lista">Lista e filtros</a><a href="#lugares">Lugares</a><a href="#sobrenomes">Sobrenomes</a><a href="#parentesco">Parentesco</a><a href="#cidadania">Cidadania</a><a href="#avisos">Avisos</a><a href="#estatisticas">Estatísticas</a><a href="#revisao">Revisão</a><a href="#admin" id="tabAdmin" hidden>Administração</a>
   </nav>
 </header>
 <div class="fbar"><div id="focusBar" class="row" hidden></div><span id="saveState" class="save"></span></div>
+<aside id="hoje" class="hoje" hidden aria-label="Hoje na família"></aside>
 
 <style>
 .view{padding:18px clamp(12px,3vw,28px) 48px;max-width:1500px;margin:0 auto;transition:margin .2s}
@@ -306,6 +307,59 @@ fieldset.seg.vlist{display:grid;justify-items:start;gap:6px;margin-bottom:12px}
 #drawer .dh .row{justify-content:center;margin-top:10px}
 #drawer .nick{font-style:italic;color:var(--mute);margin:0}#drawer .life{font-weight:600;margin:2px 0}#drawer .rel{color:var(--leaf2);font-weight:700;margin:2px 0}
 .x{position:absolute;right:-6px;top:-8px;font-size:30px;line-height:1;background:none;border:0;color:var(--mute);width:44px;height:44px;cursor:pointer}
+/* documentos, lembranças, rostos */
+.docs{display:flex;flex-direction:column;gap:6px}
+.doc{display:flex;align-items:center;gap:6px}.doc .x{position:static;width:36px;height:36px;font-size:20px}
+.docb{display:flex;align-items:center;gap:10px;flex:1;min-width:0;text-align:left;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);cursor:pointer;color:var(--ink)}
+.docb:hover{border-color:var(--line2)}.docb span:last-child{display:flex;flex-direction:column;min-width:0}.docb small{color:var(--mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.di{flex:none;width:40px;height:46px;border-radius:6px;display:grid;place-items:center;font:700 11px/1 var(--sans);background:color-mix(in srgb,var(--accent) 14%,transparent);color:var(--accent)}
+.docimg{text-align:center}.docimg img{max-width:100%;max-height:70vh;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.15)}
+blockquote.hist{margin:0 0 10px;padding:10px 14px;border-left:3px solid var(--leaf2);background:var(--panel);border-radius:0 10px 10px 0;font-size:15px;line-height:1.5}
+blockquote.hist footer{margin-top:6px;font-size:13px;color:var(--mute)}
+.fview{text-align:center}
+.fr{position:relative;display:inline-block;max-width:100%;line-height:0;vertical-align:top}.fr img{max-width:100%;max-height:60vh;border-radius:8px;display:block}
+.fr.edit{cursor:crosshair}.fr.sm img{max-height:220px}
+.fm{position:absolute;transform:translate(-50%,-50%);min-width:26px;height:26px;padding:0 6px;border-radius:13px;display:grid;place-items:center;font:700 13px/1 var(--sans);background:#1f4d36;color:#fff;box-shadow:0 0 0 2px #fff,0 2px 6px rgba(0,0,0,.4);cursor:pointer}
+.fnomes{display:flex;flex-wrap:wrap;gap:4px 12px;justify-content:center;margin:8px 0}.fnomes b{display:inline-grid;place-items:center;min-width:20px;height:20px;border-radius:10px;background:#1f4d36;color:#fff;font-size:12px;margin-right:2px}
+/* hoje na família */
+.hoje{max-width:1500px;margin:10px auto 0;padding:0 clamp(12px,3vw,28px)}
+@media(min-width:1180px){body.drawer-open .hoje{margin-right:440px}}
+.hoje-in{border:1px solid color-mix(in srgb,var(--leaf2) 40%,transparent);background:color-mix(in srgb,var(--leaf2) 7%,var(--card));border-radius:14px;padding:10px 14px}
+.hoje .hh{display:flex;justify-content:space-between;align-items:center;font:700 16px/1.3 var(--serif)}.hoje .hh .x{position:static;width:34px;height:34px}
+.hoje ul{list-style:none;margin:4px 0 0;padding:0}.hoje li{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:5px 0}
+.hoje li>.ht{flex:1;min-width:180px}.hoje .hn{font-size:15px;font-weight:700;padding:0;color:var(--ink);text-decoration:none}.hoje .hn:hover{text-decoration:underline}
+.btn.zap{background:#1f8f4e;border-color:#1f8f4e;color:#fff}
+/* linha da cidadania */
+.cidbar{align-items:center;gap:10px 16px;margin:8px 0 12px}.cidbar select{max-width:min(560px,90vw)}
+.tblwrap{overflow-x:auto}.tbl.cid td,.tbl.cid th{vertical-align:top}.tbl.cid .ger{font-weight:700;text-align:center}.tbl.cid .tag{border:0;cursor:pointer;margin:1px 0}
+.tbl.cid button.tag{font:inherit;font-size:12px;font-weight:700}.tbl.cid .tag{white-space:nowrap}.tbl.cid .pn{padding:0;text-align:left;font-size:14.5px}
+.cidres{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+/* livro e impressão */
+#livro{position:fixed;inset:0;z-index:4000;overflow:auto;background:#d9d5cc;color:#1d1d1b}
+body.livro-aberto{overflow:hidden}
+#livro .lbar{position:sticky;top:0;z-index:2;display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;padding:10px 16px;background:#1f4d36;color:#fff}
+#livro .lbar .btn.ghost{color:#fff;border-color:#fff8}
+#livro .folhas{max-width:210mm;margin:18px auto;background:#fff;padding:16mm 15mm;box-shadow:0 6px 30px rgba(0,0,0,.25);font:15px/1.55 Georgia,'Times New Roman',serif}
+.lv-capa{min-height:230mm;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;break-after:page}
+.lv-capa img{max-width:70%;max-height:120mm;border-radius:10px;margin-bottom:12mm}
+.lv-capa h1{font:700 40px/1.1 Georgia,serif;margin:0 0 6mm}.lv-sub{font-size:20px;margin:0 0 14mm}.lv-data{font-size:15px;color:#555}.lv-rod{font-size:12px;color:#777;margin-top:8mm}
+.lv-intro{break-after:page}.lv-intro h2,.lv-idx h2,.lv-ger{font:700 26px/1.2 Georgia,serif;margin:0 0 6mm;color:#1f4d36}
+.lv-ger{break-before:page;border-bottom:2px solid #1f4d36;padding-bottom:2mm}
+.lv-p{display:grid;grid-template-columns:28mm minmax(0,1fr);gap:5mm;break-inside:avoid;margin:0 0 5mm;padding-bottom:4mm;border-bottom:1px solid #ddd}
+.lv-p.sem{grid-template-columns:minmax(0,1fr)}.lv-p img{width:28mm;height:34mm;object-fit:cover;border-radius:3px}
+.lv-p h3{font:700 17px/1.3 Georgia,serif;margin:0 0 1.5mm}.lv-p p{margin:0 0 1.5mm}.lv-v{font-weight:400;color:#666;font-size:.9em}
+.lv-n{display:inline-block;font:700 .85em/1 var(--sans);color:#1f4d36}.lv-p h3 .lv-n{min-width:9mm}
+.lv-nota{color:#444;font-size:14px}.lv-p blockquote{margin:2mm 0;padding:2mm 4mm;border-left:2px solid #1f4d36;font-style:italic;font-size:14px}.lv-p blockquote footer{font-style:normal;color:#666;font-size:12px}
+.lv-idx{break-before:page}.lv-idx ul{columns:2;column-gap:10mm;list-style:none;padding:0;margin:0;font-size:13px}.lv-idx li{display:flex;justify-content:space-between;gap:4mm;break-inside:avoid;border-bottom:1px dotted #ccc}
+.lv-lista h1{font:700 26px/1.2 Georgia,serif;color:#1f4d36}.lv-lista .tbl{font-size:13px}.lv-lista .tbl th,.lv-lista .tbl td{border-bottom:1px solid #ccc;padding:4px 6px;text-align:left}
+@media print{
+  body.livro-aberto>:not(#livro){display:none!important}
+  body.livro-aberto{overflow:visible}
+  #livro{position:static;overflow:visible;background:#fff}
+  #livro .lbar{display:none}
+  #livro .folhas{margin:0;padding:0;box-shadow:none;max-width:none}
+  .lv-capa{min-height:250mm}
+}
 .gal{display:flex;flex-wrap:wrap;gap:8px}.gt{position:relative;width:72px;height:72px;padding:0;border:1px solid var(--line,#ccc);border-radius:8px;overflow:hidden;background:light-dark(#eee,#2a2a2a);cursor:pointer;font:600 28px/1 var(--sans)}.gt img{width:100%;height:100%;object-fit:cover;display:block}.gt.main{outline:2px solid #c8302b;outline-offset:-2px}.gt i{position:absolute;left:0;right:0;bottom:0;font:600 10px/1.6 var(--sans);font-style:normal;background:rgba(31,77,54,.85);color:#fff;text-align:center}.gt.add{display:flex;align-items:center;justify-content:center;color:#1f4d36}
 .ph{display:inline-block;margin:0}.ph.can{cursor:pointer}.ph.can:hover .av{filter:brightness(.92)}
 #drawer section{border-top:1px solid var(--line);padding-top:12px;margin-top:14px}
@@ -346,7 +400,7 @@ body.modal-open{overflow:hidden}
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="js/core.js?v=ed9e23edf1"></script>
-<script src="js/app1.js?v=8867eef126"></script>
+<script src="js/app1.js?v=cdc7144640"></script>
 <script src="js/flags.js?v=eac0abb0a6"></script>
 <script src="js/app2.js?v=23a0490188"></script>
 <script src="js/quadro.js?v=ec70903222"></script>
@@ -355,8 +409,9 @@ body.modal-open{overflow:hidden}
   const setH = () => document.documentElement.style.setProperty('--hdr', top.offsetHeight + 'px');
   const ro = new ResizeObserver(setH); ro.observe(top); setH(); }
 </script>
-<script src="js/nuvem.js?v=6dd78d7ab7"></script>
-<script src="js/admin.js?v=95d02efde0"></script>
-<script src="js/app3.js?v=3c561b1ebe"></script>
+<script src="js/nuvem.js?v=621add9080"></script>
+<script src="js/admin.js?v=6cd70bb0d5"></script>
+<script src="js/extras.js?v=b7e3b268d4"></script>
+<script src="js/app3.js?v=65a9088f48"></script>
 </body>
 </html>

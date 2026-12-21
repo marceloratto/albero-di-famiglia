@@ -910,6 +910,9 @@
       ${A.isDono() ? '<button class="btn" data-close="import">Importar pacote, GEDCOM ou backup…</button>' : ''}
       ${!A.isDono() ? '<button class="btn" data-close="sugestoes">Minhas sugestões</button>' : ''}
       <button class="btn" data-close="avisos">Avisos de aniversário (quem lembrar e notificações no celular)</button>
+      <button class="btn" data-close="livro">Livro da família (imprimir ou salvar em PDF)</button>
+      <button class="btn" data-close="cidadania">Linha da cidadania (certidões de cada geração)</button>
+      ${A.isDono() ? '<button class="btn" data-close="convidar">Convidar parente pelo WhatsApp</button>' : ''}
       <button class="btn" data-close="export">Exportar (GEDCOM, backup, CSV)…</button>
       <button class="btn" data-close="settings">Configurações da árvore…</button>
       <button class="btn" data-close="help">Dicas de uso</button>
@@ -919,6 +922,9 @@
     else if (v === 'import') A.importDialog();
     else if (v === 'admin') A.show('admin');
     else if (v === 'avisos') A.show('avisos');
+    else if (v === 'livro') A.ext.livro();
+    else if (v === 'cidadania') A.show('cidadania');
+    else if (v === 'convidar') A.ext.convidar();
     else if (v === 'sugestoes') A.nuvem.minhasSugestoes();
     else if (v === 'conta') A.nuvem.menuConta();
     else if (v === 'export') A.exportDialog();

@@ -95,6 +95,20 @@
     } else if (s.tipo === 'exclusao') {
       corpo = `<p><b>${autor}</b> pede para excluir <button class="lnk" data-ver="${esc(s.pessoa_id)}">${pessoa}</button>.</p>${d.motivo ? `<p class="quote">“${esc(d.motivo)}”</p>` : ''}<p class="muted">Se aprovar, a pessoa vai para a lixeira e pode ser restaurada.</p>`;
       botoes = `<button class="btn danger sm" data-sg="excluir" data-id="${s.id}">Excluir (vai para a lixeira)</button>`;
+    } else if (s.tipo === 'documento') {
+      const X = A.ext;
+      corpo = `<p><b>${autor}</b> enviou um documento de <button class="lnk" data-ver="${esc(s.pessoa_id)}">${pessoa}</button>: <b>${esc((X && X.TIPO_DOC[d.tipo]) || 'Documento')}</b>${d.nome ? ' — ' + esc(d.nome) : ''}.</p>
+        <p><button class="btn sm" data-sgver="${s.id}">Ver o documento</button></p>`;
+      botoes = `<button class="btn pri sm" data-sg="documento" data-id="${s.id}">Aprovar documento</button>`;
+    } else if (s.tipo === 'historia') {
+      corpo = `<p><b>${autor}</b> escreveu uma lembrança de <button class="lnk" data-ver="${esc(s.pessoa_id)}">${pessoa}</button>:</p><blockquote class="hist"><div>${A.linkify(d.texto || '').replace(/\n/g, '<br>')}</div></blockquote>`;
+      botoes = `<button class="btn pri sm" data-sg="historia" data-id="${s.id}">Aprovar lembrança</button>`;
+    } else if (s.tipo === 'rostos') {
+      const X = A.ext;
+      corpo = `<p><b>${autor}</b> marcou quem está numa foto de <button class="lnk" data-ver="${esc(s.pessoa_id)}">${pessoa}</button>:</p>
+        <div class="fr sm"><img data-path="${esc(d.caminho || '')}" alt="">${(d.rostos || []).map((r, k) => `<span class="fm" style="left:${(+r.x * 100).toFixed(2)}%;top:${(+r.y * 100).toFixed(2)}%">${k + 1}</span>`).join('')}</div>
+        ${X ? X.listaRostos(d.rostos || [], false) : ''}`;
+      botoes = `<button class="btn pri sm" data-sg="rostos" data-id="${s.id}">Aprovar marcações</button>`;
     } else if (s.tipo === 'edicao') {
       corpo = `<p><b>${autor}</b> sugere correções no próprio cadastro (<button class="lnk" data-ver="${esc(s.pessoa_id)}">${pessoa}</button>):</p>${campoDiff(T().people[s.pessoa_id], d.pessoa || {})}`;
       botoes = `<button class="btn pri sm" data-sg="editar" data-id="${s.id}">Aprovar correções</button>`;
@@ -110,7 +124,7 @@
     return `${ped.length ? `<h3>Pedidos de acesso <small>${ped.length}</small></h3><ul class="alist">${ped.map(a => `<li class="aitem"><div class="ahead"><b>${esc(a.nome || '(sem nome)')}</b><small class="muted">${esc(a.email || '')} · ${quando(a.criado_em)}</small></div>
         ${a.mensagem ? `<p class="quote">“${esc(a.mensagem)}”</p>` : ''}
         <div class="row wrap"><button class="btn pri sm" data-ac="aprovar" data-u="${esc(a.user_id)}">Liberar acesso…</button><button class="btn ghost sm" data-ac="recusar" data-u="${esc(a.user_id)}">Recusar</button></div></li>`).join('')}</ul>` : ''}
-      ${sug.length ? `<h3>Fotos, exclusões e correções <small>${sug.length}</small></h3><ul class="alist">${sug.map(htmlSugestao).join('')}</ul>` : ''}
+      ${sug.length ? `<h3>Fotos, documentos, lembranças e correções <small>${sug.length}</small></h3><ul class="alist">${sug.map(htmlSugestao).join('')}</ul>` : ''}
       ${fechadas.length ? htmlFechadas(fechadas) : ''}`;
   }
   function htmlFechadas(lista) {
@@ -120,9 +134,10 @@
   /* ------------------------------------------------ acessos */
   function htmlAcessos() {
     const lista = (dados.acessos || []).filter(a => !a.dono);
-    if (!lista.length) return '<p class="muted">Ninguém pediu acesso ainda. Mande o endereço do site para a família: cada um cria a conta e pede acesso.</p>';
+    const convite = '<div class="row wrap"><button class="btn pri sm" data-cv="1">Convidar parente pelo WhatsApp</button></div>';
+    if (!lista.length) return convite + '<p class="muted">Ninguém pediu acesso ainda. Mande o endereço do site para a família: cada um cria a conta e pede acesso.</p>';
     const ST = { pendente: 'aguardando', aprovado: 'liberado', recusado: 'recusado', bloqueado: 'suspenso' };
-    return `<table class="tbl acc"><thead><tr><th>Pessoa</th><th>Situação</th><th>Na árvore</th><th>Permissões</th><th></th></tr></thead><tbody>
+    return convite + `<table class="tbl acc"><thead><tr><th>Pessoa</th><th>Situação</th><th>Na árvore</th><th>Permissões</th><th></th></tr></thead><tbody>
       ${lista.map(a => `<tr><td><b>${esc(a.nome || '(sem nome)')}</b><br><small class="muted">${esc(a.email || '')}</small></td>
         <td><span class="badge ${esc(a.status)}">${esc(ST[a.status] || a.status)}</span>${a.status === 'aprovado' ? '<br><small>' + esc(N.NIVEL[a.nivel] || '') + '</small>' : ''}</td>
         <td>${a.pessoa_id ? `<button class="lnk" data-ver="${esc(a.pessoa_id)}">${esc(nomeDe(a.pessoa_id, a.pessoa_nome))}</button>` : '<small class="muted">não ligada</small>'}</td>
@@ -161,6 +176,7 @@
       try {
         await N.rpc('decidir_acesso', { p_user: a.user_id, p_status: 'aprovado', p_nivel: est.nivel, p_pessoa: est.pessoa, p_contatos: est.contatos, p_fotos: est.fotos });
         A.toast('Acesso liberado para ' + (a.nome || a.email) + '.');
+        if (a.status !== 'aprovado' && A.ext) await A.ext.avisarLiberado(a, est.pessoa);
         return true;
       } catch (e) { A.toast('Não foi possível salvar: ' + N.msgErro(e), 'err'); return false; }
     }
@@ -228,6 +244,13 @@
   async function clique(e) {
     const t = e.target;
     const aba = t.closest('[data-adm]'); if (aba) return abrir(aba.dataset.adm);
+    if (t.closest('[data-cv]')) { if (A.ext) A.ext.convidar(); return; }
+    const sv = t.closest('[data-sgver]');
+    if (sv) {
+      const s = (dados.sugestoes || []).find(x => String(x.id) === sv.dataset.sgver);
+      if (s && A.ext) A.ext.abrirDoc({ path: s.dados.caminho, mime: s.dados.mime }, (A.ext.TIPO_DOC[s.dados.tipo] || 'Documento') + ' — ' + nomeDe(s.pessoa_id, s.pessoa_nome));
+      return;
+    }
     const verP = t.closest('[data-ver]');
     if (verP) { if (T().people[verP.dataset.ver]) A.openPerson(verP.dataset.ver); else A.toast('Esta pessoa não está mais na árvore.'); return; }
     const ac = t.closest('[data-ac]');
@@ -296,7 +319,7 @@
           onMount(box, close) { box.addEventListener('click', (e) => { if (e.target.closest('[data-act="ok"]')) close({ n: $('#rcNota', box).value.trim() }); }); }
         });
         if (!v) return;
-        if (s.tipo === 'foto' && d.caminho) { try { await N.sb.storage.from('fotos').remove([d.caminho]); } catch (e) { /* segue */ } }
+        if ((s.tipo === 'foto' || s.tipo === 'documento') && d.caminho) { try { await N.sb.storage.from(s.tipo === 'documento' ? 'documentos' : 'fotos').remove([d.caminho]); } catch (e) { /* segue */ } }
         await N.rpc('decidir_sugestao', { p_id: s.id, p_status: 'recusada', p_nota: v.n || null });
         A.toast('Recusada.');
         return;
@@ -326,6 +349,29 @@
         for (const [o, pth] of copias) { const po = t.people[o]; if (!po.photo) AF.updatePerson(b, o, { photo: { path: pth } }); else AF.updatePerson(b, o, { fotos: (po.fotos || []).concat([{ path: pth }]) }); }
         await N.gravarAgora(b, 'Foto de ' + A.name(s.pessoa_id) + ' (enviada por ' + (s.autor_nome || '') + ')', { sugestao: { id: s.id, status: 'aprovada' } });
         A.toast('Foto aprovada.');
+      } else if (acao === 'documento') {
+        const ext = /\.pdf$/i.test(d.caminho || '') ? 'pdf' : 'jpg';
+        const novo = `${s.pessoa_id}/${String(d.caminho).split('/').pop().replace(/\.[^.]+$/, '')}.${ext}`;
+        const { error } = await N.sb.storage.from('documentos').move(d.caminho, novo);
+        if (error) throw error;
+        const cur = t.people[s.pessoa_id];
+        const b = A.batch('Documento de ' + A.name(s.pessoa_id));
+        AF.updatePerson(b, s.pessoa_id, { docs: (cur.docs || []).concat([{ path: novo, tipo: d.tipo || 'outro', nome: String(d.nome || '').slice(0, 120), mime: ext === 'pdf' ? 'application/pdf' : 'image/jpeg', em: s.criado_em || new Date().toISOString(), por: s.autor_nome || '' }]) });
+        await N.gravarAgora(b, 'Documento de ' + A.name(s.pessoa_id) + ' (enviado por ' + (s.autor_nome || '') + ')', { sugestao: { id: s.id, status: 'aprovada' } });
+        A.toast('Documento aprovado.');
+      } else if (acao === 'historia') {
+        const cur = t.people[s.pessoa_id];
+        const b = A.batch('Lembrança de ' + A.name(s.pessoa_id));
+        AF.updatePerson(b, s.pessoa_id, { historias: (cur.historias || []).concat([{ id: N.novoId(), texto: String(d.texto || '').slice(0, 20000), autor: s.autor_nome || '', em: s.criado_em || new Date().toISOString() }]) });
+        await N.gravarAgora(b, 'Lembrança de ' + A.name(s.pessoa_id) + ' (escrita por ' + (s.autor_nome || '') + ')', { sugestao: { id: s.id, status: 'aprovada' } });
+        A.toast('Lembrança aprovada.');
+      } else if (acao === 'rostos') {
+        const rostos = (Array.isArray(d.rostos) ? d.rostos : []).filter(r => r && t.people[r.pid] && isFinite(+r.x) && isFinite(+r.y)).slice(0, 60).map(r => ({ x: Math.min(1, Math.max(0, +r.x)), y: Math.min(1, Math.max(0, +r.y)), pid: r.pid }));
+        const b = A.batch('Rostos marcados numa foto de ' + A.name(s.pessoa_id));
+        const n = A.ext.aplicarRostos(b, d.chave || d.caminho, rostos);
+        if (!n) { A.toast('Esta foto não está mais na árvore; recuse a sugestão.', 'err'); return; }
+        await N.gravarAgora(b, 'Rostos marcados numa foto de ' + A.name(s.pessoa_id) + ' (por ' + (s.autor_nome || '') + ')', { sugestao: { id: s.id, status: 'aprovada' } });
+        A.toast('Marcações aprovadas.');
       } else if (acao === 'excluir') {
         if (!await A.confirm('Excluir ' + nomeDe(s.pessoa_id) + '?', 'A pessoa sai da árvore e vai para a lixeira, de onde pode ser restaurada.', 'Excluir', true)) return;
         if (await N.excluirPessoa(s.pessoa_id, s)) A.toast('Excluída e guardada na lixeira.');

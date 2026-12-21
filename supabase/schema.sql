@@ -57,6 +57,9 @@ create table if not exists public.sugestoes (
   nota text
 );
 create index if not exists sugestoes_status on public.sugestoes(status);
+-- tipos de pedido que os parentes podem mandar (documentos, lembranças e marcação de rostos entraram depois)
+alter table public.sugestoes drop constraint if exists sugestoes_tipo_check;
+alter table public.sugestoes add constraint sugestoes_tipo_check check (tipo in ('foto', 'exclusao', 'edicao', 'documento', 'historia', 'rostos'));
 create index if not exists sugestoes_autor on public.sugestoes(autor);
 
 create table if not exists public.lixeira (
@@ -561,6 +564,24 @@ begin
     for extra in select jsonb_array_elements_text(coalesce(p_dados -> 'outras', '[]'::jsonb)) loop
       if not public.pode_ver_pessoa(extra) then raise exception 'pessoa_invalida'; end if;
     end loop;
+  elsif p_tipo = 'documento' then
+    if not (nv = 'dono' or pf.enviar_fotos) then raise exception 'sem_permissao' using errcode = '42501'; end if;
+    if coalesce(p_dados ->> 'caminho', '') !~ ('^pendentes/' || uid::text || '/[0-9a-f-]{36}\.(jpg|jpeg|png|webp|pdf)$') then
+      raise exception 'caminho_invalido';
+    end if;
+    if not exists (select 1 from storage.objects o where o.bucket_id = 'documentos' and o.name = p_dados ->> 'caminho') then
+      raise exception 'documento_nao_encontrado';
+    end if;
+  elsif p_tipo = 'historia' then
+    if length(coalesce(p_dados ->> 'texto', '')) not between 1 and 20000 then raise exception 'dados_invalidos'; end if;
+  elsif p_tipo = 'rostos' then
+    if not (nv in ('dono', 'editor') or pf.enviar_fotos) then raise exception 'sem_permissao' using errcode = '42501'; end if;
+    if jsonb_typeof(p_dados -> 'rostos') <> 'array' or jsonb_array_length(p_dados -> 'rostos') > 60 or coalesce(p_dados ->> 'caminho', '') = '' then
+      raise exception 'dados_invalidos';
+    end if;
+    for extra in select r ->> 'pid' from jsonb_array_elements(p_dados -> 'rostos') r loop
+      if extra is null or not public.pode_ver_pessoa(extra) then raise exception 'pessoa_invalida'; end if;
+    end loop;
   elsif p_tipo = 'exclusao' then
     if nv <> 'editor' then raise exception 'sem_permissao' using errcode = '42501'; end if;
   elsif p_tipo = 'edicao' then
@@ -705,6 +726,56 @@ begin
   return nome ~ ('^pendentes/' || auth.uid()::text || '/[0-9a-f-]{36}\.(jpg|jpeg|png|webp)$');
 end $$;
 
+-- documentos (certidões etc.): de quem já faleceu (ou nasceu há mais de 110 anos), todos que veem a pessoa;
+-- de quem está vivo, só o dono, quem pode ver contatos e a própria pessoa
+create or replace function public._docs_publicos(pid text) returns boolean
+language sql stable security definer set search_path = '' as $$
+  select coalesce((
+    select coalesce((p.dados ->> 'deceased')::boolean, false)
+        or exists (select 1 from jsonb_array_elements(coalesce(p.dados -> 'events', '[]'::jsonb)) e where e ->> 'type' in ('DEAT', 'BURI', 'CREM'))
+        or exists (select 1 from jsonb_array_elements(coalesce(p.dados -> 'events', '[]'::jsonb)) e
+                   where e ->> 'type' = 'BIRT' and substring(e ->> 'date' from '(\d{4})')::int < extract(year from current_date)::int - 110)
+    from public.pessoas p where p.id = pid), false);
+$$;
+
+create or replace function public.pode_ler_documento(nome text) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+declare pid text := split_part(nome, '/', 1);
+begin
+  if public.eh_dono() then return true; end if;
+  if public.meu_nivel() is null then return false; end if;
+  if pid = 'pendentes' then return split_part(nome, '/', 2) = auth.uid()::text; end if;
+  if not public.pode_ver_pessoa(pid) then return false; end if;
+  if public._docs_publicos(pid) then return true; end if;
+  return exists (select 1 from public.perfis where user_id = auth.uid() and (ver_contatos or pessoa_id = pid));
+end $$;
+
+create or replace function public.pode_enviar_documento(nome text) returns boolean
+language plpgsql stable security definer set search_path = '' as $$
+begin
+  if public.eh_dono() then return true; end if;
+  if public.meu_nivel() is null then return false; end if;
+  if not exists (select 1 from public.perfis where user_id = auth.uid() and enviar_fotos) then return false; end if;
+  return nome ~ ('^pendentes/' || auth.uid()::text || '/[0-9a-f-]{36}\.(jpg|jpeg|png|webp|pdf)$');
+end $$;
+
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+values ('documentos', 'documentos', false, 10485760, array['application/pdf', 'image/jpeg', 'image/png', 'image/webp'])
+on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
+
+drop policy if exists "albero_ler_documentos" on storage.objects;
+drop policy if exists "albero_enviar_documentos" on storage.objects;
+drop policy if exists "albero_dono_altera_documentos" on storage.objects;
+drop policy if exists "albero_dono_apaga_documentos" on storage.objects;
+create policy "albero_ler_documentos" on storage.objects for select to authenticated
+  using (bucket_id = 'documentos' and public.pode_ler_documento(name));
+create policy "albero_enviar_documentos" on storage.objects for insert to authenticated
+  with check (bucket_id = 'documentos' and public.pode_enviar_documento(name));
+create policy "albero_dono_altera_documentos" on storage.objects for update to authenticated
+  using (bucket_id = 'documentos' and public.eh_dono()) with check (bucket_id = 'documentos' and public.eh_dono());
+create policy "albero_dono_apaga_documentos" on storage.objects for delete to authenticated
+  using (bucket_id = 'documentos' and public.eh_dono());
+
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('fotos', 'fotos', false, 5242880, array['image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do update set public = false, file_size_limit = excluded.file_size_limit, allowed_mime_types = excluded.allowed_mime_types;
@@ -729,7 +800,7 @@ begin
   -- internas: ninguém de fora chama
   foreach f in array array[
     'public.dono_id()', 'public.linha_de(text)', 'public._pendencias()', 'public._nome_usuario(uuid)',
-    'public._nome_pessoa(jsonb)', 'public._gravar(text, text, jsonb, int, uuid, text, boolean)', 'public._bump()', 'public._criado_por(text, uuid)'] loop
+    'public._nome_pessoa(jsonb)', 'public._gravar(text, text, jsonb, int, uuid, text, boolean)', 'public._bump()', 'public._criado_por(text, uuid)', 'public._docs_publicos(text)'] loop
     execute format('revoke execute on function %s from public, anon, authenticated', f);
   end loop;
   -- chamadas pelo programa (só com login)
@@ -741,6 +812,7 @@ begin
     'public.ler_lixeira(bigint)', 'public.apagar_da_lixeira(bigint[])', 'public.historico_lotes(int, timestamptz)',
     'public.historico_lote(uuid)', 'public.desfazer_lote(uuid)', 'public.pendencias()',
     'public.pode_ler_foto(text)', 'public.pode_enviar_foto(text)', 'public.salvar_avisos(jsonb)',
+    'public.pode_ler_documento(text)', 'public.pode_enviar_documento(text)',
     'public.definir_chave_push(text, text)', 'public.salvar_inscricao(text, jsonb, text)', 'public.remover_inscricao(text)'] loop
     execute format('revoke execute on function %s from public, anon', f);
     execute format('grant execute on function %s to authenticated', f);

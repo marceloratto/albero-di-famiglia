@@ -379,6 +379,7 @@
       ${(p.fotos && p.fotos.length) || p.photo || podeFoto ? `<section><h3>Fotos${(p.fotos && p.fotos.length) || p.photo ? ' (' + ((p.fotos || []).length + (p.photo ? 1 : 0)) + ')' : ''}</h3>
         <div class="gal">${p.photo ? `<button class="gt main" data-gal="-1" title="Foto principal"><img src="${esc(A.photoSrc(p) || '')}" alt="" onerror="this.style.visibility='hidden'"><i>principal</i></button>` : ''}${(p.fotos || []).map((f, i) => `<button class="gt" data-gal="${i}"><img src="${esc(A.fotoSrc(f) || '')}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"></button>`).join('')}${podeFoto ? `<button class="gt add" data-act="photoadd" title="${dono ? 'Adicionar foto' : 'Enviar foto para aprovação'}">+</button>` : ''}</div>
         ${podeFoto && !dono ? '<p class="muted"><small>Fotos enviadas aparecem depois da aprovação.</small></p>' : ''}</section>` : ''}
+      ${A.ext ? A.ext.secaoApareceEm(p, id) : ''}
       <section><h3>Fatos e eventos</h3>${eventList(p)}</section>
       <section><h3>Família</h3>
         <div class="grp"><h4>Pais</h4>${father ? personRow(father, 'pai') : ''}${mother ? personRow(mother, 'mãe') : ''}
@@ -400,6 +401,7 @@
       ${A.avisoState ? (() => { const st = A.avisoState(id); const cur = p.aviso || 'auto'; return `<section><h3>Avisos</h3><p class="muted">${esc(st.txt)}</p>
         ${S.ready ? `<span class="seg3" role="group" aria-label="Avisos desta pessoa">${[['auto', 'Automático'], ['sempre', 'Sempre'], ['nunca', 'Nunca']].map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-avd="${v}">${l}</button>`).join('')}</span>` : ''}</section>`; })() : ''}
       ${p.notes ? `<section><h3>Notas</h3><div class="notes">${linkify(p.notes)}</div></section>` : ''}
+      ${A.ext ? A.ext.secaoHistorias(p, id) + A.ext.secaoDocs(p, id) : ''}
       ${(p.emails && p.emails.length) || (p.phones && p.phones.length) ? `<section><h3>Contato</h3>${(p.emails || []).map(m => `<p class="cp">${esc(m)}</p>`).join('')}${(p.phones || []).map(m => `<p class="cp">${esc(m)}</p>`).join('')}</section>` : ''}
       ${p.cites && p.cites.length ? `<section><h3>Fontes (${p.cites.length})</h3>${citeList(p.cites)}</section>` : ''}
       ${pfam && pfam.cites && pfam.cites.length ? '' : ''}
@@ -419,6 +421,7 @@
       if (avd) { A.setAviso(S.drawer, avd.dataset.avd === 'auto' ? null : avd.dataset.avd); return; }
       const fb = e.target.closest('[data-fam]');
       if (fb) { if (A.guard()) A.editFamily(fb.dataset.fam); return; }
+      if (A.ext && A.ext.cliqueDrawer(e, S.drawer)) return;
       const b = e.target.closest('[data-act]'); if (!b) return;
       const act = b.dataset.act, id = S.drawer;
       if (act === 'close') { S.drawer = null; S.editing = null; A.drawer(); }
@@ -493,14 +496,18 @@
     const f = i < 0 ? p.photo : (p.fotos || [])[i]; if (!f) return;
     const src = A.fotoSrc(f) || '';
     const ed = S.canEdit, dono = A.isDono();
+    const X = A.ext;
     const v = await A.modal(`<h2>${esc(AF.fullName(p))}</h2>
-      <p style="text-align:center"><img src="${esc(src)}" alt="" style="max-width:100%;max-height:60vh;border-radius:8px"></p>
+      ${X ? `<div class="fview">${X.htmlFotoRostos(src, f.rostos)}</div>${X.listaRostos(f.rostos, true)}` : `<p style="text-align:center"><img src="${esc(src)}" alt="" style="max-width:100%;max-height:60vh;border-radius:8px"></p>`}
       <div class="row end wrap">
+        ${X && X.podeMarcar() ? `<button class="btn" data-close="rostos">${(f.rostos || []).length ? 'Marcar rostos' : 'Marcar quem está na foto'}</button>` : ''}
         ${dono || A.nuvem.podeEnviarFoto() ? `<button class="btn" data-close="ajustar">${dono ? 'Ajustar foto' : 'Sugerir ajuste'}</button>` : ''}
         ${ed && i >= 0 ? `<button class="btn pri" data-close="main">Tornar principal</button>` : ''}
         ${dono ? `<button class="btn danger" data-close="del">Tirar da galeria</button>` : ''}
         <button class="btn" data-close="">Fechar</button></div>`);
     if (v === 'ajustar') return A.nuvem.ajustarFoto(id, i);
+    if (v === 'rostos') return A.ext.marcarRostos(id, i);
+    if (v && v.startsWith('go:')) { A.openPerson(v.slice(3)); return; }
     if (!v || !A.guard()) return;
     const fotos = (p.fotos || []).slice();
     if (v === 'main') {

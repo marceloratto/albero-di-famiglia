@@ -68,6 +68,20 @@ Para receber as notificações, cada um toca em **Receber avisos neste aparelho*
 O envio sai do repositório de backup (fluxo **Avisos no celular**), nos horários que dá para escolher (de 6h a 12h, 14h, 16h, 18h e 20h de Brasília);
 cada pessoa recebe uma vez por dia, a partir do horário que escolheu.
 
+## Documentos, lembranças e fotos de grupo
+- **Documentos:** cada pessoa tem uma parte "Documentos" para guardar certidões (PDF ou foto, até 10 MB).
+  Os de quem já faleceu (ou nasceu há mais de 110 anos) aparecem para todos que veem a pessoa; os de pessoas
+  vivas, só para você, para quem pode ver contatos e para a própria pessoa. O que os parentes enviam passa pela sua aprovação.
+- **Linha da cidadania** (aba Cidadania): a linha do antepassado estrangeiro até a pessoa escolhida, com as
+  certidões de nascimento, casamento e óbito de cada geração e o que falta. Dá para imprimir a lista.
+- **Histórias e lembranças:** qualquer pessoa com acesso escreve; as de quem não é editor passam pela sua aprovação.
+- **Rostos nas fotos:** na foto, "Marcar quem está na foto" e tocar no rosto de cada um. A foto aparece também
+  para quem foi marcado ("Aparece também em"), e você pode copiá-la para a galeria dessas pessoas.
+- **Hoje na família:** ao abrir o programa, os aniversários do dia, com botão para mandar parabéns pelo WhatsApp.
+- **Livro da família** (menu ⋯): descendentes de uma pessoa, geração por geração, com fotos e lembranças,
+  para imprimir ou salvar em PDF.
+- **Convidar pelo WhatsApp** (Administração › Pessoas com acesso): mensagem pronta com o link e o passo a passo.
+
 ## Atualizações do programa
 Quando uma atualização mexer no banco (o arquivo `supabase/schema.sql` muda), abra o Supabase ›
 **SQL Editor › New query**, cole o arquivo inteiro de novo e clique em **Run**. Pode rodar quantas vezes quiser:

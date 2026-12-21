@@ -126,6 +126,7 @@
       p.emails = pv && Array.isArray(pv.emails) ? pv.emails : [];
       p.phones = pv && Array.isArray(pv.phones) ? pv.phones : [];
       if (pv && Array.isArray(pv.cites) && pv.cites.length) p.cites = p.cites.concat(pv.cites);
+      if (pv && Array.isArray(pv.docs) && pv.docs.length) { const tem = new Set((p.docs || []).map(x => x.path)); p.docs = (p.docs || []).concat(pv.docs.filter(x => x && !tem.has(x.path))); }
       t.people[r.id] = p;
     }
     for (const r of d.resumos || []) {
@@ -312,8 +313,17 @@
     const pub = AF.clone(p); delete pub.emails; delete pub.phones; delete pub.resumo; delete pub.aviso;
     const priv = { emails: (p.emails || []).slice(), phones: (p.phones || []).slice() };
     if (!AF.isDeceased(p) && (p.cites || []).length) { priv.cites = AF.clone(p.cites); pub.cites = []; }
+    // documentos de quem está vivo ficam junto dos contatos (só o dono, quem vê contatos e a própria pessoa)
+    if ((p.docs || []).length && !N.docsPublicos(p)) { priv.docs = AF.clone(p.docs); delete pub.docs; }
     return [pub, priv];
   }
+  // mesma regra do banco (_docs_publicos): faleceu, ou nasceu há mais de 110 anos
+  N.docsPublicos = (p) => {
+    if (AF.isDeceased(p)) return true;
+    const b = (p.events || []).find(e => e.type === 'BIRT');
+    const m = b && b.date && /(\d{4})/.exec(b.date);
+    return !!(m && +m[1] < AF.todayParts().y - 110);
+  };
   function rotulo(labels) { return labels.length > 1 ? labels[0] + ' (+' + (labels.length - 1) + ')' : (labels[0] || 'Alteração'); }
   function montarLote(snap) {
     const t = T(); const dono = A.isDono(); const contatos = !!(N.eu && N.eu.ver_contatos);
@@ -330,7 +340,7 @@
       const [pub, priv] = separar(p);
       add('pessoas', id, pub);
       if (contatos) {
-        const tem = priv.emails.length || priv.phones.length || (priv.cites && priv.cites.length);
+        const tem = priv.emails.length || priv.phones.length || (priv.cites && priv.cites.length) || (priv.docs && priv.docs.length);
         if (tem || ver.privado[id] != null) add('privado', id, priv);
       }
     }
@@ -550,6 +560,21 @@
     return path;
   };
   N.podeEnviarFoto = () => !!(N.eu && (A.isDono() || N.eu.enviar_fotos));
+  N.novoId = novoId;
+  // documentos (certidões): bucket próprio, aceita PDF
+  N.subirDoc = async (pasta, blob, ext) => {
+    const path = `${pasta}/${novoId()}.${ext}`;
+    const { error } = await sb.storage.from('documentos').upload(path, blob, { contentType: blob.type || (ext === 'pdf' ? 'application/pdf' : 'image/jpeg'), upsert: false, cacheControl: '3600' });
+    if (error) throw error;
+    return path;
+  };
+  N.docUrl = async (path) => {
+    const { data, error } = await sb.storage.from('documentos').createSignedUrl(path, 3600);
+    if (error) throw error;
+    return data.signedUrl;
+  };
+  // quem vê os documentos de pessoas vivas
+  N.veDocsPrivados = (id) => !!(N.eu && (A.isDono() || N.eu.ver_contatos || N.eu.pessoa_id === id));
 
   /* ------------------------------------------------ editor de foto: girar, mover, aproximar */
   // src: File/Blob ou endereço da imagem. Devolve { blob, estado } ou null.
@@ -826,7 +851,7 @@
     try { await rpc('enviar_sugestao', { p_tipo: 'edicao', p_pessoa: id, p_dados: { pessoa: proposto } }); A.toast('Sugestão enviada. As mudanças aparecem depois da aprovação.'); return true; }
     catch (e) { A.toast('Não foi possível enviar a sugestão: ' + N.msgErro(e), 'err'); return false; }
   };
-  const TIPO = { foto: 'Foto', exclusao: 'Pedido de exclusão', edicao: 'Correção no próprio cadastro' };
+  const TIPO = { foto: 'Foto', exclusao: 'Pedido de exclusão', edicao: 'Correção no próprio cadastro', documento: 'Documento', historia: 'Lembrança', rostos: 'Rostos marcados' };
   const STATUS = { pendente: 'aguardando', aprovada: 'aprovada', recusada: 'recusada' };
   N.TIPO = TIPO; N.STATUS = STATUS;
   N.minhasSugestoes = async () => {
