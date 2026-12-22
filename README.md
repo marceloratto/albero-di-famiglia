@@ -52,7 +52,7 @@ Mesmo quem souber mexer no navegador não consegue ver nem gravar além do que f
 2. Mande o endereço do site para a família. Os pedidos aparecem em **Administração**.
 
 ### 4. Backup e avisos (recomendado)
-Use o repositório privado `albero-di-famiglia-backup`: ele copia dados e fotos todo dia, abre um aviso
+Use o repositório privado `albero-di-famiglia-backup`: ele copia dados, fotos e documentos toda semana, abre um aviso
 (que o GitHub manda por e-mail) quando há algo esperando sua aprovação e envia os avisos de aniversário
 para os celulares. As instruções estão no README dele.
 
@@ -94,7 +94,7 @@ Enquanto isso não estiver ligado, quem esquecer a senha pode criar outra conta 
 
 ## Plano gratuito do Supabase
 O plano gratuito basta para a árvore, mas o Supabase pausa projetos que ficam uma semana sem uso.
-O backup diário e o envio dos avisos também usam o banco, o que ajuda a evitar a pausa. Se pausar, é só retomar no painel do Supabase.
+A conferência diária do backup e o envio dos avisos também usam o banco, o que ajuda a evitar a pausa. Se pausar, é só retomar no painel do Supabase.
 
 ## Estrutura
 - `index.html`, `js/`, `img/`: o programa.
