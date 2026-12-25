@@ -28,6 +28,8 @@ create table if not exists public.perfis (
   criado_em timestamptz not null default now(),
   decidido_em timestamptz
 );
+-- administradores: veem e editam os telefones (o dono sempre é)
+alter table public.perfis add column if not exists administrador boolean not null default false;
 
 -- registros da árvore: mesma forma em todas as tabelas
 create table if not exists public.pessoas (
@@ -261,11 +263,13 @@ declare
   vis text[];
   fvis text[];
   contatos boolean;
+  adm boolean;
   res jsonb;
 begin
   if uid is null then raise exception 'login_necessario' using errcode = '28000'; end if;
   select * into pf from public.perfis where user_id = uid;
   nv := public.meu_nivel();
+  adm := coalesce(nv = 'dono' or (nv is not null and pf.administrador), false);
   res := jsonb_build_object(
     'eu', jsonb_build_object(
       'id', uid,
@@ -274,13 +278,14 @@ begin
       'status', case when uid = dono then 'aprovado' else coalesce(pf.status, 'novo') end,
       'nivel', nv,
       'pessoa_id', pf.pessoa_id,
-      'ver_contatos', coalesce(nv = 'dono' or pf.ver_contatos, false),
+      'ver_contatos', coalesce(nv = 'dono' or pf.ver_contatos or (nv is not null and pf.administrador), false),
+      'administrador', adm,
       'enviar_fotos', coalesce(nv = 'dono' or pf.enviar_fotos, false),
       'dono', coalesce(uid = dono, false)),
     'dono_definido', dono is not null,
     'rev', (select valor from public.config where chave = 'rev'));
   if nv is null then return res; end if;
-  contatos := nv = 'dono' or coalesce(pf.ver_contatos, false);
+  contatos := nv = 'dono' or coalesce(pf.ver_contatos, false) or adm;
 
   res := res || jsonb_build_object(
     'meta', (select jsonb_build_object('d', m.dados, 'v', m.versao) from public.meta m where m.id = 'arvore'),
@@ -311,13 +316,16 @@ begin
         where not (p.id = any(vis)) and p.id in (
           select s.pid from public.familias f cross join lateral (values (f.dados ->> 'husb'), (f.dados ->> 'wife')) s(pid)
           where f.id = any(fvis) and s.pid is not null)), '[]'::jsonb),
-      'privado', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'd', r.dados, 'v', r.versao))
+      -- telefones: só administradores (e a própria pessoa)
+      'privado', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'v', r.versao,
+          'd', case when adm or r.id = pf.pessoa_id then r.dados else r.dados - 'phones' end))
         from public.privado r where (contatos and r.id = any(vis)) or r.id = pf.pessoa_id), '[]'::jsonb));
   else
     res := res || jsonb_build_object(
       'pessoas', coalesce((select jsonb_agg(jsonb_build_object('id', p.id, 'd', p.dados, 'v', p.versao)) from public.pessoas p), '[]'::jsonb),
       'familias', coalesce((select jsonb_agg(jsonb_build_object('id', f.id, 'd', f.dados, 'v', f.versao)) from public.familias f), '[]'::jsonb),
-      'privado', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'd', r.dados, 'v', r.versao))
+      'privado', coalesce((select jsonb_agg(jsonb_build_object('id', r.id, 'v', r.versao,
+          'd', case when adm or r.id = pf.pessoa_id then r.dados else r.dados - 'phones' end))
         from public.privado r where contatos or r.id = pf.pessoa_id), '[]'::jsonb));
   end if;
   if nv = 'dono' then res := res || jsonb_build_object('pend', public._pendencias()); end if;
@@ -394,6 +402,8 @@ declare
   nv text := public.meu_nivel();
   dono boolean := public.eh_dono();
   contatos boolean;
+  adm boolean;
+  minha_pessoa text;
   lid uuid := gen_random_uuid();
   descr text := left(coalesce(lote ->> 'descricao', ''), 200);
   t text;
@@ -409,7 +419,9 @@ begin
   end if;
   if lote is null or jsonb_typeof(lote) <> 'object' then raise exception 'lote_invalido'; end if;
   if pg_column_size(lote) > 5000000 then raise exception 'lote_grande'; end if;
-  contatos := dono or exists (select 1 from public.perfis where user_id = uid and ver_contatos);
+  contatos := dono or exists (select 1 from public.perfis where user_id = uid and (ver_contatos or administrador));
+  adm := dono or exists (select 1 from public.perfis where user_id = uid and administrador);
+  select pessoa_id into minha_pessoa from public.perfis where user_id = uid;
   if not dono and (lote ? 'meta' or lote ? 'lixeira' or lote ? 'restaurar' or lote ? 'sugestao') then
     raise exception 'sem_permissao' using errcode = '42501';
   end if;
@@ -430,6 +442,10 @@ begin
             raise exception 'id_invalido:%', r.key;
           end if;
           if t = 'pessoas' then novo := novo - 'emails' - 'phones'; end if;
+          -- quem não é administrador não vê os telefones: o que está gravado continua
+          if t = 'privado' and not adm and r.key is distinct from minha_pessoa then
+            novo := (novo - 'phones') || jsonb_build_object('phones', coalesce((select x.dados -> 'phones' from public.privado x where x.id = r.key), '[]'::jsonb));
+          end if;
         elsif t = 'familias' and not dono then
           apagar_fam := apagar_fam || r.key;   -- confere depois que as pessoas foram gravadas
           continue;
@@ -511,13 +527,14 @@ begin
   return coalesce((select jsonb_agg(jsonb_build_object(
       'user_id', p.user_id, 'email', p.email, 'nome', p.nome, 'mensagem', p.mensagem, 'pessoa_id', p.pessoa_id,
       'pessoa_nome', (select public._nome_pessoa(x.dados) from public.pessoas x where x.id = p.pessoa_id),
-      'status', p.status, 'nivel', p.nivel, 'ver_contatos', p.ver_contatos, 'enviar_fotos', p.enviar_fotos,
+      'status', p.status, 'nivel', p.nivel, 'ver_contatos', p.ver_contatos, 'enviar_fotos', p.enviar_fotos, 'administrador', p.administrador,
       'criado_em', p.criado_em, 'decidido_em', p.decidido_em, 'dono', p.user_id = public.dono_id())
     order by (p.status = 'pendente') desc, p.criado_em desc)
     from public.perfis p), '[]'::jsonb);
 end $$;
 
-create or replace function public.decidir_acesso(p_user uuid, p_status text, p_nivel text, p_pessoa text, p_contatos boolean, p_fotos boolean)
+drop function if exists public.decidir_acesso(uuid, text, text, text, boolean, boolean);
+create or replace function public.decidir_acesso(p_user uuid, p_status text, p_nivel text, p_pessoa text, p_contatos boolean, p_fotos boolean, p_admin boolean default false)
 returns boolean
 language plpgsql volatile security definer set search_path = '' as $$
 begin
@@ -534,6 +551,7 @@ begin
     pessoa_id = p_pessoa,
     ver_contatos = coalesce(p_contatos, false),
     enviar_fotos = coalesce(p_fotos, false),
+    administrador = coalesce(p_admin, false),
     decidido_em = now()
   where user_id = p_user;
   if not found then raise exception 'usuario_nao_encontrado'; end if;
@@ -747,7 +765,7 @@ begin
   if pid = 'pendentes' then return split_part(nome, '/', 2) = auth.uid()::text; end if;
   if not public.pode_ver_pessoa(pid) then return false; end if;
   if public._docs_publicos(pid) then return true; end if;
-  return exists (select 1 from public.perfis where user_id = auth.uid() and (ver_contatos or pessoa_id = pid));
+  return exists (select 1 from public.perfis where user_id = auth.uid() and (ver_contatos or administrador or pessoa_id = pid));
 end $$;
 
 create or replace function public.pode_enviar_documento(nome text) returns boolean
@@ -807,7 +825,7 @@ begin
   foreach f in array array[
     'public.eh_dono()', 'public.meu_nivel()', 'public.pode_ver_pessoa(text)', 'public.carregar()', 'public.versao_global()',
     'public.salvar_lote(jsonb)', 'public.assumir_dono()', 'public.pedir_acesso(text, text)', 'public.listar_acessos()',
-    'public.decidir_acesso(uuid, text, text, text, boolean, boolean)', 'public.enviar_sugestao(text, text, jsonb)',
+    'public.decidir_acesso(uuid, text, text, text, boolean, boolean, boolean)', 'public.enviar_sugestao(text, text, jsonb)',
     'public.listar_sugestoes()', 'public.decidir_sugestao(bigint, text, text)', 'public.listar_lixeira()',
     'public.ler_lixeira(bigint)', 'public.apagar_da_lixeira(bigint[])', 'public.historico_lotes(int, timestamptz)',
     'public.historico_lote(uuid)', 'public.desfazer_lote(uuid)', 'public.pendencias()',

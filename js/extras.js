@@ -301,13 +301,8 @@
     else if (e.kind === 'casam') det = anos ? anos + ' anos de casados' : '';
     else det = anos ? 'há ' + anos + ' anos' : '';
     let zap = '';
-    if (e.kind !== 'falec' && (e.kind !== 'nasc' || e.alive)) {
-      const ids = e.ids.filter(x => t.people[x]);
-      const quem = ids.map(x => t.people[x]).find(q => (q.phones || []).length && !AF.isDeceased(q));
-      if (quem) {
-        const msg = e.kind === 'nasc' ? `Feliz aniversário, ${primeiro(quem)}! 🎉` : `Feliz aniversário de casamento! ${anos ? anos + ' anos juntos. ' : ''}🎉`;
-        zap = `<a class="btn sm zap" href="${esc(E.linkWhats(quem.phones[0], msg))}" target="_blank" rel="noopener">Mandar parabéns pelo WhatsApp</a>`;
-      }
+    if (e.kind !== 'falec' && (e.kind !== 'nasc' || e.alive) && e.ids.every(x => t.people[x])) {
+      zap = `<button class="btn sm zap" data-parabens="${esc(e.ids.join(','))}">Mandar parabéns pelo WhatsApp</button>`;
     }
     return `<li>${A.avatar(t.people[e.ids[0]], 34)}<span class="ht"><button class="lnk hn" data-go="${esc(e.ids[0])}">${esc(tx.title)}</button>${det ? ` <small>· ${esc(det)}</small>` : ''}${tx.rel ? `<small class="muted"> · ${esc(tx.rel)}</small>` : ''}</span>${zap}</li>`;
   }
@@ -337,7 +332,323 @@
     if (h) { const hj = AF.todayParts(); try { localStorage.setItem('af-hoje-' + N.eu.id, `${hj.y}-${hj.m}-${hj.d}`); } catch (er) { /* sem armazenamento */ } $('#hoje').hidden = true; return; }
     const g = e.target.closest('#hoje [data-go]');
     if (g) A.openPerson(g.dataset.go);
+    const pb = e.target.closest('#hoje [data-parabens]');
+    if (pb) E.parabens(pb.dataset.parabens.split(','));
   });
+
+  /* ================================================================ robô de parabéns */
+  // como quem manda chama a pessoa: "pai", "vó", "tio Zé", ou só o nome (apelido, se tiver)
+  const capital = (x) => x ? x.charAt(0).toUpperCase() + x.slice(1) : x;
+  E.chamado = (p) => {
+    const nk = String(p.nick || '').replace(/["“”]/g, '').trim();
+    if (nk && nk.length <= 18 && nk.split(/\s+/).length <= 2) return nk;
+    return primeiro(p);
+  };
+  E.remetente = () => { const t = T(); const id = (N.eu && N.eu.pessoa_id) || (ehDono() ? t.meta.root : null); return id && t.people[id] ? id : null; };
+  E.vocativo = (t, rid, id) => {
+    const p = t.people[id]; const nome = E.chamado(p);
+    if (!rid || rid === id) return { v: nome, grupo: 'geral' };
+    const r = AF.relationship(t, rid, id);
+    const lab = String((r && r.label) || '').toLowerCase();
+    if (lab === 'pai' || lab === 'mãe') return { v: lab, grupo: 'pais' };
+    if (lab === 'avô') return { v: 'vô', grupo: 'avos' };
+    if (lab === 'avó') return { v: 'vó', grupo: 'avos' };
+    if (/^ti[oa]\b/.test(lab)) {
+      const tio = lab.startsWith('tia') ? 'tia' : 'tio';
+      return { v: /^ti[oa]\b/i.test(nome) ? nome.toLowerCase().replace(/^ti[oa]/, tio) : tio + ' ' + nome, grupo: 'tios' };
+    }
+    if (/^bisav/.test(lab)) return { v: nome, grupo: 'avos' };
+    return { v: nome, grupo: 'geral' };
+  };
+  // mensagens curtas, do jeito que a gente escreve no WhatsApp (sem frases de cartão)
+  const MSG = {
+    pais: ['Feliz aniversário, {v}! Te amo muito. Que Deus te abençoe sempre ❤️', '{V}, parabéns! Obrigad{o} por tudo, sempre. Muita saúde e um dia lindo pra você. Te amo!', 'Parabéns, {v}! Muita saúde, paz e alegria. Um beijo enorme ❤️'],
+    avos: ['Feliz aniversário, {v}! Muita saúde e muitos anos de vida. Um beijo grande, te amo!', '{V}, parabéns pelo seu dia! Que Deus te abençoe sempre. Beijo carinhoso ❤️', 'Parabéns, {v}! Que o dia seja cheio de carinho, com a família por perto. Beijos!'],
+    tios: ['Parabéns, {v}! Muita saúde, paz e alegria. Um beijo grande!', 'Feliz aniversário, {v}! Que Deus te abençoe e te dê muitos anos de vida. Abraço!', '{V}, feliz aniversário! Tudo de bom pra você hoje e sempre. Beijo!', 'Oi, {v}! Passando pra desejar um feliz aniversário. Muita saúde e um ótimo dia 🎉'],
+    geral: ['Feliz aniversário, {v}! Muita saúde e muitas alegrias. Aproveita o dia 🎉', 'Parabéns, {v}! Que o ano seja ótimo pra você. Beijo!', '{V}, feliz aniversário! Tudo de bom, viu? Um abraço grande.', 'Parabéns pelo seu dia, {v}! Muita saúde, paz e sucesso 🎂', 'Oi, {v}! Feliz aniversário! Que seja um dia muito bom. Beijos!'],
+    criancas: ['Feliz aniversário, {v}! {idade} anos! Aproveita muito a festa. Um beijo grande 🎈', 'Parabéns, {v}! Muita saúde e muita brincadeira hoje. Beijo! 🎉', 'Oi, {v}! Feliz aniversário! Que dia mais legal. Um beijo enorme 🎈'],
+    redonda: ['Parabéns pelos {idade} anos, {v}! Muita saúde e muitos anos pela frente. Beijo 🎉', 'Feliz aniversário, {v}! {idade} anos merecem uma comemoração e tanto. Muita saúde! 🎉'],
+    casam: ['Feliz aniversário de casamento, {v}! Muitas felicidades pra vocês ❤️', 'Parabéns pelo aniversário de casamento, {v}! Que venham muitos anos mais, com muita saúde e amor. Beijos!', 'Feliz aniversário de casamento, {v}! Um beijo grande pros dois ❤️'],
+    casamAnos: ['Parabéns pelos {anos} anos de casados, {v}! Que bonito. Muitas felicidades ❤️', 'Feliz aniversário de casamento, {v}! {anos} anos juntos, que lindo. Beijos!']
+  };
+  const hashTxt = (x) => { let h = 0; for (const ch of String(x)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
+  E.msgParabens = (ids, variante) => {
+    const t = T(); const rid = E.remetente(); const hj = AF.todayParts();
+    const eu = rid && t.people[rid];
+    const fe = eu && eu.sex === 'F';
+    let lista, vars;
+    if (ids.length > 1) {
+      const vs = ids.map(id => E.vocativo(t, rid, id));
+      const fam = AF.spousesOf(t, ids[0]).find(x => x.spouse === ids[1]);
+      const marr = fam && fam.fam.events.find(e => e.type === 'MARR');
+      const ano = marr && AF.dateYear(marr.date);
+      const anos = ano ? hj.y - ano : null;
+      lista = anos ? MSG.casamAnos.concat(MSG.casam) : MSG.casam;
+      vars = { v: vs.map(x => x.v).join(' e '), anos };
+    } else {
+      const p = t.people[ids[0]]; const vc = E.vocativo(t, rid, ids[0]);
+      const ano = AF.birthYear(p); const idade = ano ? hj.y - ano : null;
+      const redonda = idade && ((idade >= 30 && idade % 10 === 0) || idade === 15 || idade === 18 || idade === 25);
+      lista = idade != null && idade < 13 ? MSG.criancas : (vc.grupo === 'geral' && idade >= 60 ? MSG.tios : MSG[vc.grupo]);
+      if (redonda && vc.grupo !== 'pais') lista = MSG.redonda.concat(lista);
+      vars = { v: vc.v, idade };
+      if (idade == null) lista = lista.filter(x => !x.includes('{idade}'));
+    }
+    const k = (hashTxt(ids.join() + hj.y) + (variante || 0)) % lista.length;
+    let m = lista[k];
+    m = m.replace(/\{V\}/g, capital(vars.v)).replace(/\{v\}/g, vars.v).replace(/\{idade\}/g, vars.idade).replace(/\{anos\}/g, vars.anos).replace(/\{o\}/g, fe ? 'a' : 'o');
+    return m;
+  };
+  E.parabens = async (ids) => {
+    const t = T(); ids = ids.filter(x => t.people[x]); if (!ids.length) return;
+    const nomes = ids.map(id => E.vocativo(t, E.remetente(), id).v);
+    const tels = [];
+    for (const id of ids) for (const tel of (t.people[id].phones || [])) if (E.telWhats(tel)) tels.push([id, tel]);
+    let variante = 0;
+    await A.modal(`<h2>Parabéns para ${esc(nomes.map(capital).join(' e '))}</h2>
+      <label>Mensagem <small class="muted">· dá para mudar antes de mandar</small><textarea id="pbMsg" rows="4">${esc(E.msgParabens(ids, 0))}</textarea></label>
+      ${tels.length ? `<label>Mandar para<select id="pbPara">${tels.map(([id, tel], i) => `<option value="${i}">${esc(AF.fullName(t.people[id]))} · ${esc(tel)}</option>`).join('')}<option value="-1">escolher o contato no WhatsApp</option></select></label>`
+        : `<p class="muted"><small>${N.ehAdmin() ? 'Sem telefone na árvore: você escolhe o contato no WhatsApp.' : 'Os telefones só aparecem para administradores: você escolhe o contato no WhatsApp.'}</small></p>`}
+      <div class="row end wrap"><button class="btn" data-close="">Fechar</button><button class="btn" data-act="outra">Outra mensagem</button><button class="btn" data-act="copiar">Copiar</button><a class="btn pri zap" id="pbWa" target="_blank" rel="noopener" href="#">Abrir no WhatsApp</a></div>`, {
+      onMount(box, close) {
+        const ta = $('#pbMsg', box), a = $('#pbWa', box), sel = $('#pbPara', box);
+        const upd = () => { const i = sel ? +sel.value : -1; a.href = E.linkWhats(i >= 0 ? tels[i][1] : '', ta.value); };
+        ta.addEventListener('input', upd); if (sel) sel.addEventListener('change', upd); upd();
+        box.addEventListener('click', async (e) => {
+          if (e.target.closest('[data-act="outra"]')) { variante++; ta.value = E.msgParabens(ids, variante); upd(); }
+          if (e.target.closest('[data-act="copiar"]')) { try { await navigator.clipboard.writeText(ta.value); } catch (er) { ta.select(); try { document.execCommand('copy'); } catch (er2) { /* sem cópia */ } } A.toast('Mensagem copiada.'); }
+          if (e.target.closest('#pbWa')) setTimeout(() => close('enviado'), 400);
+        });
+      }
+    });
+  };
+  // a notificação do dia abre direto a mensagem (#parabens/I3 ou #parabens/I1,I2)
+  function abrirDoEndereco() {
+    const m = /^#parabens\/(.+)$/.exec(location.hash || '');
+    if (!m) return;
+    if (!S.ready || !T() || !N.eu || !N.eu.nivel) { setTimeout(abrirDoEndereco, 500); return; }
+    try { history.replaceState(null, '', '#' + (S.view || 'familia')); } catch (e) { /* segue */ }
+    E.parabens(decodeURIComponent(m[1]).split(','));
+  }
+  addEventListener('hashchange', abrirDoEndereco);
+  setTimeout(abrirDoEndereco, 300);
+
+  /* ================================================================ telefones dos contatos do celular */
+  const PARTICULAS = new Set(['de', 'da', 'do', 'das', 'dos', 'e', 'di', 'del', 'della', 'van', 'von', 'y']);
+  const TRATAMENTO = new Set(['tio', 'tia', 'vo', 'vovo', 'avo', 'primo', 'prima', 'madrinha', 'padrinho', 'dinda', 'dindo', 'sogro', 'sogra', 'cunhado', 'cunhada', 'mae', 'pai', 'irmao', 'irma', 'sobrinho', 'sobrinha', 'afilhado', 'afilhada', 'dona', 'seu', 'sr', 'sra', 'dr', 'dra', 'tiozao', 'tiazinha']);
+  const toks = (x) => AF.norm(x || '').split(' ').filter(w => w && !PARTICULAS.has(w));
+  function decodeQP(v) {
+    const b = [];
+    for (let i = 0; i < v.length; i++) {
+      if (v[i] === '=' && /^[0-9A-Fa-f]{2}$/.test(v.substr(i + 1, 2))) { b.push(parseInt(v.substr(i + 1, 2), 16)); i += 2; }
+      else b.push(v.charCodeAt(i) & 255);
+    }
+    try { return new TextDecoder('utf-8').decode(new Uint8Array(b)); } catch (e) { return v; }
+  }
+  E.lerVcf = (txt) => {
+    const brutas = String(txt).replace(/\r\n?/g, '\n').split('\n'); const linhas = [];
+    for (const l of brutas) {
+      const ult = linhas[linhas.length - 1];
+      if (/^[ \t]/.test(l) && linhas.length) linhas[linhas.length - 1] = ult + l.slice(1);
+      else if (ult && /QUOTED-PRINTABLE/i.test(ult.split(':')[0]) && /=$/.test(ult)) linhas[linhas.length - 1] = ult.slice(0, -1) + l;
+      else linhas.push(l);
+    }
+    const out = []; let c = null;
+    for (const l of linhas) {
+      if (/^BEGIN:VCARD/i.test(l)) { c = { nome: '', apelido: '', tels: [] }; continue; }
+      if (/^END:VCARD/i.test(l)) { if (c && c.nome && c.tels.length) out.push(c); c = null; continue; }
+      if (!c) continue;
+      const i = l.indexOf(':'); if (i < 0) continue;
+      const cab = l.slice(0, i), val = l.slice(i + 1);
+      const [prop, ...params] = cab.split(';');
+      const P = prop.replace(/^item\d+\./i, '').toUpperCase();
+      const qp = params.some(x => /QUOTED-PRINTABLE/i.test(x));
+      const dec = (v) => (qp ? decodeQP(v) : v).replace(/\\([,;\\])/g, '$1').replace(/\\n/gi, ' ').trim();
+      if (P === 'FN') c.nome = dec(val);
+      else if (P === 'N' && !c.nome) { const [fam, giv, mid] = val.split(/(?<!\\);/).map(dec); c.nome = [giv, mid, fam].filter(Boolean).join(' '); }
+      else if (P === 'NICKNAME') c.apelido = dec(val);
+      else if (P === 'TEL') { const tel = dec(val).replace(/^tel:/i, ''); if (tel) c.tels.push({ tel, tipo: params.join(';').toLowerCase() }); }
+    }
+    return out;
+  };
+  function lerCsvLinhas(txt) {
+    const rows = []; let row = [], cel = '', q = false;
+    for (let i = 0; i < txt.length; i++) {
+      const ch = txt[i];
+      if (q) { if (ch === '"') { if (txt[i + 1] === '"') { cel += '"'; i++; } else q = false; } else cel += ch; continue; }
+      if (ch === '"') q = true;
+      else if (ch === ',' || ch === ';' && !txt.slice(0, 400).includes(',')) { row.push(cel); cel = ''; }
+      else if (ch === '\n' || ch === '\r') { if (ch === '\r' && txt[i + 1] === '\n') i++; row.push(cel); rows.push(row); row = []; cel = ''; }
+      else cel += ch;
+    }
+    if (cel || row.length) { row.push(cel); rows.push(row); }
+    return rows.filter(r => r.some(x => x.trim()));
+  }
+  E.lerCsv = (txt) => {
+    const rows = lerCsvLinhas(String(txt).replace(/^\uFEFF/, '')); if (rows.length < 2) return [];
+    const h = rows[0].map(x => x.trim().toLowerCase());
+    const col = (re) => h.findIndex(x => re.test(x));
+    const cNome = col(/^(name|nome|display name|nome de exibição|full name|nome completo)$/);
+    const cPartes = [col(/^(first name|given name|primeiro nome|nome próprio)$/), col(/^(middle name|additional name|nome do meio)$/), col(/^(last name|family name|sobrenome)$/)].filter(i => i >= 0);
+    const cApel = col(/^(nickname|apelido)$/);
+    const cTels = h.map((x, i) => [x, i]).filter(([x]) => /(phone|telefone|celular|mobile)/.test(x) && !/(label|type|tipo|rótulo)/.test(x)).map(([, i]) => i);
+    const out = [];
+    for (const r of rows.slice(1)) {
+      const nome = (cNome >= 0 && r[cNome] && r[cNome].trim()) || cPartes.map(i => r[i] || '').join(' ').replace(/\s+/g, ' ').trim();
+      const tels = [];
+      for (const i of cTels) for (const tel of String(r[i] || '').split(':::')) if (tel.trim()) tels.push({ tel: tel.trim(), tipo: h[i] });
+      if (nome && tels.length) out.push({ nome, apelido: cApel >= 0 ? (r[cApel] || '').trim() : '', tels });
+    }
+    return out;
+  };
+  // número em formato internacional, só dígitos (Brasil por padrão)
+  E.digitosTel = (tel) => { const d = E.telWhats(tel); return d; };
+  E.formatarTel = (tel) => {
+    const d = E.telWhats(tel); if (!d) return String(tel || '').trim();
+    if (d.startsWith('55') && (d.length === 12 || d.length === 13)) { const dd = d.slice(2, 4), n = d.slice(4); return `+55 ${dd} ${n.slice(0, n.length - 4)}-${n.slice(-4)}`; }
+    return '+' + d;
+  };
+  const celularBR = (d) => /^55\d{2}9\d{8}$/.test(d);
+  function provavelmenteVivo(p) {
+    if (AF.isDeceased(p)) return false;
+    const a = AF.birthYear(p); return !a || a > AF.todayParts().y - 100;
+  }
+  function pontuar(c, p) {
+    const ct = toks(c.nome).filter(w => !TRATAMENTO.has(w));
+    const ap = toks(c.apelido);
+    if (!ct.length && !ap.length) return 0;
+    const giv = toks(p.given), sur = toks([p.surname, p.married].filter(Boolean).join(' ')), nick = toks(p.nick);
+    if (!giv.length) return 0;
+    const prim = ct[0] || ap[0];
+    const nomeBate = prim === giv[0] || (nick.length && (nick.join(' ') === ct.join(' ') || nick[0] === prim)) || (ap.length && (ap[0] === giv[0] || (nick.length && ap.join(' ') === nick.join(' '))));
+    if (!nomeBate) return 0;
+    const resto = ct.slice(1);
+    const conhecidos = new Set(giv.concat(sur));
+    const bate = resto.filter(w => conhecidos.has(w)).length;
+    const estranhos = resto.filter(w => !conhecidos.has(w) && w.length > 2).length;
+    if (estranhos && !bate) return 0;
+    if (bate >= 2) return 3;
+    if (bate === 1) return estranhos ? 1 : 2;
+    return 1;   // só o primeiro nome ou o apelido
+  }
+  E.casarContatos = (contatos) => {
+    const t = T(); const raiz = E.remetente() || t.meta.root;
+    const pessoas = Object.values(t.people).filter(p => !p.resumo && provavelmenteVivo(p));
+    const porPessoa = new Map(); const porContato = new Map();
+    contatos.forEach((c, ci) => {
+      for (const p of pessoas) {
+        const sc = pontuar(c, p); if (!sc) continue;
+        if (!porPessoa.has(p.id)) porPessoa.set(p.id, []);
+        porPessoa.get(p.id).push({ ci, sc });
+        porContato.set(ci, (porContato.get(ci) || 0) + 1);
+      }
+    });
+    const out = [];
+    for (const [pid, cs] of porPessoa) {
+      cs.sort((a, b) => b.sc - a.sc);
+      const top = cs.filter(x => x.sc === cs[0].sc);
+      if (cs[0].sc < 2 && top.length > 2) continue;     // primeiro nome que aparece em muitos contatos: não adianta sugerir
+      const p = t.people[pid];
+      const ja = new Set((p.phones || []).map(E.telWhats).filter(Boolean));
+      for (const { ci, sc } of top.slice(0, 3)) {
+        const c = contatos[ci];
+        const tels = c.tels.map(x => ({ ...x, d: E.telWhats(x.tel) })).filter(x => x.d);
+        if (!tels.length) continue;
+        tels.sort((a, b) => (celularBR(b.d) ? 1 : 0) - (celularBR(a.d) ? 1 : 0) || (/cell|mobile|celular/.test(b.tipo) ? 1 : 0) - (/cell|mobile|celular/.test(a.tipo) ? 1 : 0));
+        const novos = tels.filter(x => !ja.has(x.d));
+        const ambiguo = top.length > 1 || (porContato.get(ci) || 0) > 1;
+        const r = raiz && raiz !== pid ? AF.relationship(t, raiz, pid) : null;
+        out.push({ pid, ci, sc, contato: c.nome + (c.apelido ? ' (' + c.apelido + ')' : ''), tels, novos, jaTem: !novos.length, ambiguo, rel: r && r.kind !== 'nenhum' && r.kind !== 'caminho' ? r.label : '',
+          dist: r && r.path ? r.path.length : 99 });
+      }
+    }
+    out.sort((a, b) => (b.sc >= 2 && !b.ambiguo) - (a.sc >= 2 && !a.ambiguo) || a.dist - b.dist || AF.fullName(t.people[a.pid]).localeCompare(AF.fullName(t.people[b.pid])));
+    return out;
+  };
+  E.importarTelefones = async () => {
+    if (!N.ehAdmin() || !podeEditar()) { A.toast('Só administradores que editam a árvore podem importar telefones.'); return; }
+    const picker = 'contacts' in navigator && navigator.contacts && typeof navigator.contacts.select === 'function';
+    const v = await A.modal(`<h2>Telefones dos contatos do celular</h2>
+      <p>O WhatsApp não deixa outros programas lerem os contatos dele. Mas os contatos do WhatsApp são os mesmos da agenda do seu celular: exporte a agenda e o programa encontra quem é da árvore. Você confere tudo antes de guardar.</p>
+      ${picker ? '<div class="row"><button class="btn pri" data-act="picker">Escolher contatos do celular</button></div>' : ''}
+      <label class="file ft"><span>Arquivo de contatos (.vcf ou .csv)</span><input type="file" id="tcArq" accept=".vcf,.vcard,.csv,text/vcard,text/x-vcard,text/csv"><span class="fn">Escolher arquivo…</span></label>
+      <details class="alt"><summary>Como exportar a agenda</summary><ol class="steps">
+        <li><b>iPhone:</b> no app Contatos, toque em <b>Listas</b> (no alto, à esquerda), toque e segure <b>Todos os Contatos</b> › <b>Exportar</b> e salve o arquivo. Depois escolha esse arquivo aqui.</li>
+        <li><b>Android ou Google:</b> em contacts.google.com, <b>Exportar</b> › vCard ou CSV do Google. No celular Android, o botão "Escolher contatos do celular" também funciona.</li>
+        <li><b>iCloud:</b> em icloud.com › Contatos, selecione todos › <b>Exportar vCard</b>.</li></ol></details>
+      <p class="muted"><small>O arquivo é lido aqui mesmo, no seu aparelho, e não é enviado para lugar nenhum. Só os telefones que você confirmar ficam na árvore, visíveis só para administradores.</small></p>
+      <p class="amsg err" id="tcMsg"></p>
+      <div class="row end"><button class="btn" data-close="">Cancelar</button></div>`, {
+      onMount(box, close) {
+        $('#tcArq', box).addEventListener('change', async (e) => {
+          const f = e.target.files[0]; if (!f) return;
+          const txt = await f.text();
+          const lista = /BEGIN:VCARD/i.test(txt) ? E.lerVcf(txt) : E.lerCsv(txt);
+          if (!lista.length) { $('#tcMsg', box).textContent = 'Não encontrei contatos com telefone neste arquivo. Ele precisa ser .vcf (vCard) ou .csv.'; return; }
+          close({ lista });
+        });
+        box.addEventListener('click', async (e) => {
+          if (!e.target.closest('[data-act="picker"]')) return;
+          try {
+            const sel = await navigator.contacts.select(['name', 'tel'], { multiple: true });
+            const lista = (sel || []).map(c => ({ nome: (c.name || [])[0] || '', apelido: '', tels: (c.tel || []).map(tel => ({ tel, tipo: '' })) })).filter(c => c.nome && c.tels.length);
+            if (lista.length) close({ lista });
+          } catch (er) { $('#tcMsg', box).textContent = 'Não foi possível abrir os contatos: ' + (er.message || er); }
+        });
+      }
+    });
+    if (!v || !v.lista) return;
+    await E.revisarTelefones(v.lista);
+  };
+  E.revisarTelefones = async (lista) => {
+    const t = T();
+    const achados = E.casarContatos(lista);
+    const bons = achados.filter(a => !a.jaTem && a.sc >= 2 && !a.ambiguo);
+    const talvez = achados.filter(a => !a.jaTem && !(a.sc >= 2 && !a.ambiguo));
+    const jaTem = new Set(achados.filter(a => a.jaTem).map(a => a.pid)).size;
+    const linha = (a, i, marcado) => `<tr><td><input type="checkbox" data-i="${i}"${marcado ? ' checked' : ''} aria-label="Guardar"></td>
+      <td><b>${esc(AF.fullName(t.people[a.pid]))}</b><br><small class="muted">${esc([AF.lifespan(t.people[a.pid]), a.rel].filter(Boolean).join(' · '))}</small></td>
+      <td>${esc(a.contato)}</td>
+      <td><select data-tel="${i}">${a.novos.map((x, k) => `<option value="${k}">${esc(E.formatarTel(x.tel))}</option>`).join('')}</select>
+        <a class="lnk" href="https://wa.me/${esc(a.novos[0].d)}" target="_blank" rel="noopener" data-wa="${i}">testar no WhatsApp</a></td></tr>`;
+    const todos = bons.concat(talvez);
+    if (!todos.length) {
+      await A.modal(`<h2>Nenhum telefone novo</h2><p>Li ${lista.length} contatos.${jaTem ? ` ${jaTem} pessoas da árvore já estavam com o telefone guardado.` : ''} Não encontrei outras pessoas da árvore com o mesmo nome.</p><div class="row end"><button class="btn pri" data-close="">Fechar</button></div>`);
+      return;
+    }
+    const v = await A.modal(`<h2>Quem da árvore está nos seus contatos</h2>
+      <p class="muted">${lista.length} contatos lidos · ${bons.length} com nome e sobrenome iguais${talvez.length ? ` · ${talvez.length} talvez` : ''}${jaTem ? ` · ${jaTem} já tinham o telefone` : ''}. Confira antes de guardar: "testar no WhatsApp" abre a conversa com o número, e o WhatsApp avisa se ele não tem conta.</p>
+      <div class="tblwrap"><table class="tbl tels"><thead><tr><th></th><th>Na árvore</th><th>Nos contatos</th><th>Telefone</th></tr></thead><tbody>
+        ${bons.length ? bons.map((a, i) => linha(a, i, true)).join('') : ''}
+        ${talvez.length ? `<tr><td colspan="4" class="sub">Talvez (só o primeiro nome ou mais de uma pessoa possível): marque só se tiver certeza</td></tr>` + talvez.map((a, j) => linha(a, bons.length + j, false)).join('') : ''}
+      </tbody></table></div>
+      <div class="row end"><button class="btn" data-close="">Cancelar</button><button class="btn pri" data-act="ok">Guardar os marcados</button></div>`, {
+      wide: true,
+      onMount(box, close) {
+        box.addEventListener('change', (e) => {
+          const s = e.target.closest('[data-tel]'); if (!s) return;
+          const i = +s.dataset.tel; const a = todos[i]; const w = box.querySelector(`[data-wa="${i}"]`);
+          if (w) w.href = 'https://wa.me/' + a.novos[+s.value].d;
+        });
+        box.addEventListener('click', (e) => {
+          if (!e.target.closest('[data-act="ok"]')) return;
+          const escolhidos = Array.from(box.querySelectorAll('input[data-i]:checked')).map(c => { const i = +c.dataset.i; return { a: todos[i], k: +box.querySelector(`[data-tel="${i}"]`).value }; });
+          close({ escolhidos });
+        });
+      }
+    });
+    if (!v || !v.escolhidos || !v.escolhidos.length) return;
+    const porPessoa = new Map();
+    for (const { a, k } of v.escolhidos) { if (!porPessoa.has(a.pid)) porPessoa.set(a.pid, []); porPessoa.get(a.pid).push(E.formatarTel(a.novos[k].tel)); }
+    const b = A.batch('Telefones importados dos contatos');
+    for (const [pid, novos] of porPessoa) {
+      const p = t.people[pid]; const ja = new Set((p.phones || []).map(E.telWhats));
+      const add = novos.filter(x => !ja.has(E.telWhats(x)));
+      if (add.length) AF.updatePerson(b, pid, { phones: (p.phones || []).concat(add) });
+    }
+    A.commit(b);
+    A.toast(`${porPessoa.size} ${porPessoa.size === 1 ? 'telefone guardado' : 'telefones guardados'}. Só administradores veem.`);
+  };
 
   /* ================================================================ convites pelo WhatsApp */
   E.convidar = async () => {

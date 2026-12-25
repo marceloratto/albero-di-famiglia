@@ -176,7 +176,7 @@
     const lista = [];
     for (const e of AF.avisoEvents(t, AF.avisoPeople(t))) {
       const x = AF.avisoTexto(t, e); if (!x) continue;
-      lista.push({ k: e.kind, m: e.m, d: e.d, y: e.y || null, v: e.alive ? 1 : 0, t: x.title, x: x.rel || '' });
+      lista.push({ k: e.kind, m: e.m, d: e.d, y: e.y || null, v: e.alive ? 1 : 0, t: x.title, x: x.rel || '', i: e.ids.join(',') });
       if (lista.length >= 1200) break;
     }
     const dados = { v: 1, cfg: o.cfg || null, pessoas: o.pessoas || {}, envio: { hora: cfg.hora, antes: cfg.antes }, lista };
@@ -575,6 +575,9 @@
   };
   // quem vê os documentos de pessoas vivas
   N.veDocsPrivados = (id) => !!(N.eu && (A.isDono() || N.eu.ver_contatos || N.eu.pessoa_id === id));
+  // telefones: só o dono e os administradores (e a própria pessoa)
+  N.ehAdmin = () => !!(N.eu && (A.isDono() || N.eu.administrador));
+  N.vePhones = (id) => N.ehAdmin() || !!(N.eu && id && N.eu.pessoa_id === id);
 
   /* ------------------------------------------------ editor de foto: girar, mover, aproximar */
   // src: File/Blob ou endereço da imagem. Devolve { blob, estado } ou null.

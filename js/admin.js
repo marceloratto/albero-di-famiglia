@@ -6,7 +6,7 @@
   const T = () => S.tree;
   const quando = (s) => s ? new Date(s).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
   const nomeDe = (id, fallback) => (T().people[id] ? AF.fullName(T().people[id]) : (fallback || id || '—'));
-  const ABAS = [['aprovacoes', 'Aprovações'], ['acessos', 'Pessoas com acesso'], ['lixeira', 'Lixeira'], ['historico', 'Histórico']];
+  const ABAS = [['aprovacoes', 'Aprovações'], ['acessos', 'Pessoas com acesso'], ['telefones', 'Telefones'], ['lixeira', 'Lixeira'], ['historico', 'Histórico']];
   let dados = {};
   let carregando = false;
 
@@ -51,6 +51,7 @@
     if (aba === 'aprovacoes') body.innerHTML = htmlAprovacoes();
     else if (aba === 'acessos') body.innerHTML = htmlAcessos();
     else if (aba === 'lixeira') body.innerHTML = htmlLixeira();
+    else if (aba === 'telefones') body.innerHTML = htmlTelefones();
     else body.innerHTML = htmlHistorico();
     body.querySelectorAll('img[data-path]').forEach(img => {
       const u = N.fotoUrl({ path: img.dataset.path });
@@ -141,12 +142,12 @@
       ${lista.map(a => `<tr><td><b>${esc(a.nome || '(sem nome)')}</b><br><small class="muted">${esc(a.email || '')}</small></td>
         <td><span class="badge ${esc(a.status)}">${esc(ST[a.status] || a.status)}</span>${a.status === 'aprovado' ? '<br><small>' + esc(N.NIVEL[a.nivel] || '') + '</small>' : ''}</td>
         <td>${a.pessoa_id ? `<button class="lnk" data-ver="${esc(a.pessoa_id)}">${esc(nomeDe(a.pessoa_id, a.pessoa_nome))}</button>` : '<small class="muted">não ligada</small>'}</td>
-        <td><small>${a.ver_contatos ? 'vê contatos' : 'sem contatos'} · ${a.enviar_fotos ? 'envia fotos' : 'sem fotos'}</small></td>
+        <td><small>${a.administrador ? '<b>administrador</b> · ' : ''}${a.ver_contatos ? 'vê contatos' : 'sem contatos'} · ${a.enviar_fotos ? 'envia fotos' : 'sem fotos'}</small></td>
         <td class="row wrap"><button class="btn sm" data-ac="aprovar" data-u="${esc(a.user_id)}">${a.status === 'aprovado' ? 'Alterar…' : 'Liberar…'}</button>
           ${a.status === 'aprovado' ? `<button class="btn ghost sm danger" data-ac="bloquear" data-u="${esc(a.user_id)}">Suspender</button>` : ''}</td></tr>`).join('')}</tbody></table>`;
   }
   async function dialogoAcesso(a) {
-    const est = { nivel: a.nivel || 'linha', pessoa: a.pessoa_id || null, contatos: !!a.ver_contatos, fotos: a.status === 'aprovado' ? !!a.enviar_fotos : true };
+    const est = { nivel: a.nivel || 'linha', pessoa: a.pessoa_id || null, contatos: !!a.ver_contatos, fotos: a.status === 'aprovado' ? !!a.enviar_fotos : true, admin: !!a.administrador };
     for (;;) {
       const v = await A.modal(`<h2>Acesso de ${esc(a.nome || a.email)}</h2><p class="muted">${esc(a.email || '')}${a.mensagem ? ' — “' + esc(a.mensagem) + '”' : ''}</p>
         <fieldset class="seg vlist"><legend>O que esta pessoa pode ver e fazer</legend>
@@ -154,12 +155,13 @@
           <label><input type="radio" name="acNv" value="tudo"${est.nivel === 'tudo' ? ' checked' : ''}> <span><b>Ver tudo</b> — a árvore inteira, sem editar</span></label>
           <label><input type="radio" name="acNv" value="editor"${est.nivel === 'editor' ? ' checked' : ''}> <span><b>Editor</b> — edita; exclusões e fotos passam por você</span></label></fieldset>
         <p>Quem é na árvore: <b>${est.pessoa ? esc(nomeDe(est.pessoa)) : '—'}</b> <button class="btn sm ghost" data-act="pick">${est.pessoa ? 'Trocar' : 'Escolher'}</button></p>
-        <label class="chk"><input type="checkbox" id="acCont"${est.contatos ? ' checked' : ''}> Ver e-mails, telefones e registros de pessoas vivas</label>
-        <label class="chk"><input type="checkbox" id="acFot"${est.fotos ? ' checked' : ''}> Pode enviar fotos (para sua aprovação)</label>
+        <label class="chk"><input type="checkbox" id="acCont"${est.contatos ? ' checked' : ''}> Ver e-mails, documentos e registros de pessoas vivas</label>
+        <label class="chk"><input type="checkbox" id="acFot"${est.fotos ? ' checked' : ''}> Pode enviar fotos e documentos (para sua aprovação)</label>
+        <label class="chk"><input type="checkbox" id="acAdm"${est.admin ? ' checked' : ''}> <span><b>Administrador</b> — vê e edita os telefones da família</span></label>
         <p id="acMsg" class="amsg err"></p>
         <div class="row end"><button class="btn" data-close="">Cancelar</button><button class="btn pri" data-act="ok">${a.status === 'aprovado' ? 'Salvar' : 'Liberar acesso'}</button></div>`, {
         onMount(box, close) {
-          const ler = () => { const r = box.querySelector('input[name="acNv"]:checked'); est.nivel = r ? r.value : est.nivel; est.contatos = $('#acCont', box).checked; est.fotos = $('#acFot', box).checked; };
+          const ler = () => { const r = box.querySelector('input[name="acNv"]:checked'); est.nivel = r ? r.value : est.nivel; est.contatos = $('#acCont', box).checked; est.fotos = $('#acFot', box).checked; est.admin = $('#acAdm', box).checked; };
           box.addEventListener('click', (e) => {
             if (e.target.closest('[data-act="pick"]')) { ler(); close('pick'); }
             if (e.target.closest('[data-act="ok"]')) { ler(); if (est.nivel === 'linha' && !est.pessoa) { $('#acMsg', box).textContent = 'Para “Linha direta”, escolha quem é esta pessoa na árvore.'; return; } close('ok'); }
@@ -174,12 +176,64 @@
       }
       if (v !== 'ok') return false;
       try {
-        await N.rpc('decidir_acesso', { p_user: a.user_id, p_status: 'aprovado', p_nivel: est.nivel, p_pessoa: est.pessoa, p_contatos: est.contatos, p_fotos: est.fotos });
+        await N.rpc('decidir_acesso', { p_user: a.user_id, p_status: 'aprovado', p_nivel: est.nivel, p_pessoa: est.pessoa, p_contatos: est.contatos, p_fotos: est.fotos, p_admin: est.admin });
         A.toast('Acesso liberado para ' + (a.nome || a.email) + '.');
         if (a.status !== 'aprovado' && A.ext) await A.ext.avisarLiberado(a, est.pessoa);
         return true;
       } catch (e) { A.toast('Não foi possível salvar: ' + N.msgErro(e), 'err'); return false; }
     }
+  }
+
+  /* ------------------------------------------------ telefones (só administradores veem) */
+  function htmlTelefones() {
+    const t = T(); const raiz = t.meta.root;
+    const vivos = Object.values(t.people).filter(p => !p.resumo && p.given && !AF.isDeceased(p) && (!AF.birthYear(p) || AF.birthYear(p) > AF.todayParts().y - 100));
+    const com = vivos.filter(p => (p.phones || []).length);
+    const sem = vivos.filter(p => !(p.phones || []).length && p.id !== raiz).map(p => {
+      const r = raiz ? AF.relationship(t, raiz, p.id) : null;
+      const ok = r && r.kind !== 'caminho' && r.kind !== 'nenhum';
+      return { p, r: ok ? r : null, d: ok && r.path ? r.path.length + (r.kind === 'afinidade' ? 1 : 0) : 99 };
+    }).sort((a, b) => a.d - b.d || AF.fullName(a.p).localeCompare(AF.fullName(b.p))).slice(0, 60);
+    return `<p class="muted">Os telefones ficam guardados só para você e para quem você marcar como <b>administrador</b> em "Pessoas com acesso". Eles servem para os parabéns pelo WhatsApp.</p>
+      <p><b>${com.length}</b> de ${vivos.length} pessoas vivas têm telefone na árvore.</p>
+      <div class="row wrap"><button class="btn pri" data-tf="importar">Buscar nos contatos do celular</button></div>
+      ${sem.length ? `<h3>Parentes mais próximos ainda sem telefone</h3><ul class="alist">${sem.map(({ p, r }) => `<li class="aitem"><div class="ahead"><b>${esc(AF.fullName(p))}</b><small class="muted">${esc([AF.lifespan(p), r ? r.label : ''].filter(Boolean).join(' · '))}</small></div>
+        <div class="row"><button class="btn sm" data-tf="add" data-p="${esc(p.id)}">+ Telefone</button></div></li>`).join('')}</ul>` : ''}`;
+  }
+  async function addTelefone(id) {
+    const p = T().people[id]; if (!p) return;
+    const v = await A.modal(`<h2>Telefone de ${esc(AF.fullName(p))}</h2>
+      <label>Celular com DDD<input id="tfNum" inputmode="tel" placeholder="(24) 99999-1234" autocomplete="off"></label>
+      <p class="amsg err" id="tfMsg"></p>
+      <div class="row end"><button class="btn" data-close="">Cancelar</button><button class="btn pri" data-act="ok">Guardar</button></div>`, {
+      onMount(box, close) {
+        const ok = () => { const n = $('#tfNum', box).value.trim(); if (!A.ext.telWhats(n)) { $('#tfMsg', box).textContent = 'Confira o número: precisa do DDD.'; return; } close(n); };
+        box.addEventListener('click', (e) => { if (e.target.closest('[data-act="ok"]')) ok(); });
+        $('#tfNum', box).addEventListener('keydown', (e) => { if (e.key === 'Enter') ok(); });
+        setTimeout(() => $('#tfNum', box).focus(), 50);
+      }
+    });
+    if (!v) return;
+    const b = A.batch('Telefone de ' + A.name(id));
+    AF.updatePerson(b, id, { phones: (p.phones || []).concat([A.ext.formatarTel(v)]) });
+    A.commit(b);
+    A.toast('Telefone guardado.');
+    desenhar();
+  }
+
+  /* ------------------------------------------------ refazer o que foi desfeito por engano */
+  // o "desfazer" grava um lote novo ("Desfazer: ..."); refazer é desfazer esse lote
+  function loteDoDesfazer(h) {
+    return (dados.historico || []).find(x => !x.desfeito && x.descricao === String('Desfazer: ' + (h.descricao || '')).slice(0, 200) && x.quando >= h.quando) || null;
+  }
+  async function refazerLote(lote, descricao) {
+    if (!lote) return;
+    try { await N.enviar(); await N.rpc('desfazer_lote', { p_lote: lote }); await N.recarregar(); A.toast('Refeito: ' + (descricao || 'alteração') + '.'); }
+    catch (err) {
+      if (/alterado_depois/.test(String(err && err.message))) A.toast('Não dá para refazer: alguém mexeu nos mesmos registros depois.', 'err');
+      else A.toast('Não deu certo: ' + N.msgErro(err), 'err');
+    }
+    if (S.view === 'admin' && S.opts.adm === 'historico') abrir('historico');
   }
 
   /* ------------------------------------------------ lixeira */
@@ -217,7 +271,7 @@
     return `<p class="muted">Tudo o que foi gravado na árvore, de quem e quando. “Desfazer” volta a alteração inteira, se ninguém mexeu nos mesmos registros depois.</p>
       <ul class="hlist">${l.map(h => `<li class="${h.desfeito ? 'desf' : ''}"><div class="ahead"><b>${esc(h.descricao || 'Alteração')}</b><small class="muted">${quando(h.quando)} · ${esc(h.quem || '')}</small></div>
         <div>${resumoRegs(h)}</div>
-        <div class="row wrap">${h.desfeito ? '<span class="badge">desfeito</span>' : `<button class="btn sm" data-hs="desfazer" data-l="${esc(h.lote)}">Desfazer</button>`}<button class="btn ghost sm" data-hs="ver" data-l="${esc(h.lote)}">Detalhes</button></div></li>`).join('')}</ul>
+        <div class="row wrap">${h.desfeito ? `<span class="badge">desfeito</span>${loteDoDesfazer(h) ? `<button class="btn sm" data-hs="refazer" data-l="${esc(h.lote)}">Refazer</button>` : ''}` : `<button class="btn sm" data-hs="desfazer" data-l="${esc(h.lote)}">Desfazer</button>`}<button class="btn ghost sm" data-hs="ver" data-l="${esc(h.lote)}">Detalhes</button></div></li>`).join('')}</ul>
       ${dados.histFim ? '' : '<div class="row center"><button class="btn" data-hs="mais">Carregar mais</button></div>'}`;
   }
   async function detalhesLote(lote) {
@@ -245,6 +299,8 @@
     const t = e.target;
     const aba = t.closest('[data-adm]'); if (aba) return abrir(aba.dataset.adm);
     if (t.closest('[data-cv]')) { if (A.ext) A.ext.convidar(); return; }
+    const tf = t.closest('[data-tf]');
+    if (tf) { if (tf.dataset.tf === 'importar') { await A.ext.importarTelefones(); desenhar(); } else addTelefone(tf.dataset.p); return; }
     const sv = t.closest('[data-sgver]');
     if (sv) {
       const s = (dados.sugestoes || []).find(x => String(x.id) === sv.dataset.sgver);
@@ -297,10 +353,18 @@
         catch (err) { A.toast('Não deu certo: ' + N.msgErro(err), 'err'); }
         return;
       }
+      if (hs.dataset.hs === 'refazer') {
+        const h = (dados.historico || []).find(x => x.lote === hs.dataset.l); const u = h && loteDoDesfazer(h); if (!u) return;
+        await refazerLote(u.lote, h.descricao);
+        return;
+      }
       if (hs.dataset.hs === 'desfazer') {
         const h = (dados.historico || []).find(x => x.lote === hs.dataset.l); if (!h) return;
         if (!await A.confirm('Desfazer “' + (h.descricao || 'alteração') + '”?', 'Os registros voltam a ser como eram antes desta alteração. O próprio desfazer também fica no histórico.', 'Desfazer')) return;
-        try { await N.enviar(); await N.rpc('desfazer_lote', { p_lote: h.lote }); await N.recarregar(); A.toast('Alteração desfeita.'); }
+        try {
+          await N.enviar(); const r = await N.rpc('desfazer_lote', { p_lote: h.lote }); await N.recarregar();
+          A.toast('Alteração desfeita.', null, { rotulo: 'Refazer', fn: () => refazerLote(r && r.lote, h.descricao) });
+        }
         catch (err) {
           if (/alterado_depois/.test(String(err && err.message))) A.toast('Não dá para desfazer: alguém mexeu nos mesmos registros depois. Desfaça antes as alterações mais novas.', 'err');
           else A.toast('Não deu certo: ' + N.msgErro(err), 'err');

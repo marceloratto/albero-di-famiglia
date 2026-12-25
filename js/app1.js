@@ -65,10 +65,17 @@
 
   /* ================================================================ avisos e diálogos */
   let toastTimer;
-  A.toast = (msg, kind) => {
+  // acao: { rotulo, fn } — um botão no aviso (ex.: "Refazer" logo depois de desfazer)
+  A.toast = (msg, kind, acao) => {
     const el = $('#toast');
-    el.textContent = msg; el.className = 'toast show' + (kind ? ' ' + kind : '');
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.className = 'toast'; }, kind === 'err' ? 6000 : 3200);
+    el.textContent = msg; el.className = 'toast show' + (kind ? ' ' + kind : '') + (acao ? ' acao' : '');
+    if (acao) {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'tbtn'; b.textContent = acao.rotulo;
+      b.addEventListener('click', () => { el.className = 'toast'; clearTimeout(toastTimer); acao.fn(); });
+      el.appendChild(b);
+    }
+    clearTimeout(toastTimer); toastTimer = setTimeout(() => { el.className = 'toast'; }, acao ? 9000 : kind === 'err' ? 6000 : 3200);
   };
   // modal genérico: devolve uma promessa com o valor escolhido
   A.modal = (html, { wide, cls, onMount } = {}) => new Promise(resolve => {
@@ -134,7 +141,7 @@
     markDirty(changedOf(e.before), 'Desfazer: ' + e.label); A.invalidate();
     if (S.focus && !T().people[S.focus]) S.focus = T().meta.root;
     if (S.drawer && !T().people[S.drawer]) S.drawer = null;
-    A.toast('Desfeito: ' + e.label);
+    A.toast('Desfeito: ' + e.label, null, { rotulo: 'Refazer', fn: A.redo });
     A.dataChanged();
   };
   A.redo = () => {
@@ -144,7 +151,7 @@
     S.undo.push({ label: e.label, before: inv });
     markDirty(changedOf(e.before), 'Refazer: ' + e.label); A.invalidate();
     if (S.focus && !T().people[S.focus]) S.focus = T().meta.root;
-    A.toast('Refeito: ' + e.label);
+    A.toast('Refeito: ' + e.label, null, { rotulo: 'Desfazer', fn: A.undo });
     A.dataChanged();
   };
 
@@ -565,7 +572,7 @@
         <button type="button" class="btn sm ghost" data-act="addev">+ Evento</button>
         <label>Notas<textarea id="e_notes" rows="5">${esc(d.notes)}</textarea></label>
         ${contatos ? `<div class="two"><label>E-mails (um por linha)<textarea id="e_emails" rows="2">${esc((d.emails || []).join('\n'))}</textarea></label>
-        <label>Telefones (um por linha)<textarea id="e_phones" rows="2">${esc((d.phones || []).join('\n'))}</textarea></label></div>` : ''}
+        ${A.nuvem.vePhones(id) ? `<label>Telefones (um por linha) <small class="muted">· só administradores veem</small><textarea id="e_phones" rows="2">${esc((d.phones || []).join('\n'))}</textarea></label>` : ''}</div>` : ''}
         <div class="row end sticky"><button type="button" class="btn" data-act="cancel">Cancelar</button><button type="submit" class="btn pri">${S.sugerindo === id ? 'Enviar sugestão' : 'Salvar'}</button></div>
       </form>
       <datalist id="placesDL">${allPlaces().map(pl => `<option value="${esc(pl)}">`).join('')}</datalist>`;

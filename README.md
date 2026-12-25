@@ -81,6 +81,12 @@ cada pessoa recebe uma vez por dia, a partir do horário que escolheu.
 - **Livro da família** (menu ⋯): descendentes de uma pessoa, geração por geração, com fotos e lembranças,
   para imprimir ou salvar em PDF.
 - **Convidar pelo WhatsApp** (Administração › Pessoas com acesso): mensagem pronta com o link e o passo a passo.
+- **Telefones:** ficam guardados só para você e para quem você marcar como **administrador** (Pessoas com acesso ›
+  Alterar). Em Administração › Telefones dá para buscar quem da árvore está nos contatos do celular (arquivo .vcf ou .csv
+  exportado da agenda; no Android, também direto da agenda) e conferir antes de guardar. O arquivo é lido no aparelho e não é enviado.
+- **Parabéns pelo WhatsApp:** no dia, o quadro "Hoje na família" e a notificação abrem uma mensagem curta, com o nome
+  (ou apelido) e o parentesco quando faz sentido ("tia Izabel", "mãe", "vó"). Dá para trocar de mensagem ou editar antes de mandar.
+- **Desfazer por engano:** depois de desfazer, o aviso na tela tem o botão **Refazer**. No Histórico, o que foi desfeito também pode ser refeito.
 
 ## Atualizações do programa
 Quando uma atualização mexer no banco (o arquivo `supabase/schema.sql` muda), abra o Supabase ›

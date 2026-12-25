@@ -392,6 +392,8 @@ body.livro-aberto{overflow:hidden}
 body.modal-open{overflow:hidden}
 .toast{position:fixed;left:50%;bottom:22px;transform:translate(-50%,40px);background:var(--ink);color:var(--bg);padding:12px 18px;border-radius:12px;font-weight:600;opacity:0;pointer-events:none;transition:.25s;z-index:80;max-width:min(92vw,560px);text-align:center}
 .toast.show{opacity:1;transform:translate(-50%,0)}.toast.err{background:var(--accent);color:#fff}
+.toast.acao{pointer-events:auto;display:flex;align-items:center;gap:14px;text-align:left}
+.toast .tbtn{flex:none;border:0;border-radius:8px;padding:8px 14px;font:700 14px/1 var(--sans);background:var(--bg);color:var(--ink);cursor:pointer;min-height:36px}
 </style>
 <aside id="drawer" hidden aria-label="Detalhes da pessoa"></aside>
 <div id="modal" class="modal" hidden></div>
@@ -400,7 +402,7 @@ body.modal-open{overflow:hidden}
 <script src="config.js"></script>
 <script src="vendor/supabase.js"></script>
 <script src="js/core.js?v=ed9e23edf1"></script>
-<script src="js/app1.js?v=cdc7144640"></script>
+<script src="js/app1.js?v=3bef3d5fc2"></script>
 <script src="js/flags.js?v=eac0abb0a6"></script>
 <script src="js/app2.js?v=23a0490188"></script>
 <script src="js/quadro.js?v=ec70903222"></script>
@@ -409,9 +411,9 @@ body.modal-open{overflow:hidden}
   const setH = () => document.documentElement.style.setProperty('--hdr', top.offsetHeight + 'px');
   const ro = new ResizeObserver(setH); ro.observe(top); setH(); }
 </script>
-<script src="js/nuvem.js?v=621add9080"></script>
-<script src="js/admin.js?v=6cd70bb0d5"></script>
-<script src="js/extras.js?v=b7e3b268d4"></script>
-<script src="js/app3.js?v=65a9088f48"></script>
+<script src="js/nuvem.js?v=89c9252e22"></script>
+<script src="js/admin.js?v=4cca2587c4"></script>
+<script src="js/extras.js?v=9cf8756686"></script>
+<script src="js/app3.js?v=5493cc16a6"></script>
 </body>
 </html>
