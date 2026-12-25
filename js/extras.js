@@ -447,9 +447,12 @@
   }
   E.lerVcf = (txt) => {
     const brutas = String(txt).replace(/\r\n?/g, '\n').split('\n'); const linhas = [];
+    let pulando = false;
     for (const l of brutas) {
       const ult = linhas[linhas.length - 1];
-      if (/^[ \t]/.test(l) && linhas.length) linhas[linhas.length - 1] = ult + l.slice(1);
+      if (/^[ \t]/.test(l) && linhas.length) { if (!pulando) linhas[linhas.length - 1] = ult + l.slice(1); continue; }
+      pulando = /^(PHOTO|LOGO|SOUND|KEY|X-[A-Z-]*IMAGE)[;:]/i.test(l);
+      if (pulando) continue;
       else if (ult && /QUOTED-PRINTABLE/i.test(ult.split(':')[0]) && /=$/.test(ult)) linhas[linhas.length - 1] = ult.slice(0, -1) + l;
       else linhas.push(l);
     }
@@ -513,17 +516,16 @@
     if (AF.isDeceased(p)) return false;
     const a = AF.birthYear(p); return !a || a > AF.todayParts().y - 100;
   }
-  function pontuar(c, p) {
-    const ct = toks(c.nome).filter(w => !TRATAMENTO.has(w));
-    const ap = toks(c.apelido);
+  // tokens prontos (contato: c.ct, c.ap; pessoa: x.giv, x.sur, x.nick, x.conhecidos)
+  function pontuar(c, x) {
+    const { ct, ap } = c, { giv, nick } = x;
     if (!ct.length && !ap.length) return 0;
-    const giv = toks(p.given), sur = toks([p.surname, p.married].filter(Boolean).join(' ')), nick = toks(p.nick);
     if (!giv.length) return 0;
     const prim = ct[0] || ap[0];
     const nomeBate = prim === giv[0] || (nick.length && (nick.join(' ') === ct.join(' ') || nick[0] === prim)) || (ap.length && (ap[0] === giv[0] || (nick.length && ap.join(' ') === nick.join(' '))));
     if (!nomeBate) return 0;
     const resto = ct.slice(1);
-    const conhecidos = new Set(giv.concat(sur));
+    const conhecidos = x.conhecidos;
     const bate = resto.filter(w => conhecidos.has(w)).length;
     const estranhos = resto.filter(w => !conhecidos.has(w) && w.length > 2).length;
     if (estranhos && !bate) return 0;
@@ -533,11 +535,22 @@
   }
   E.casarContatos = (contatos) => {
     const t = T(); const raiz = E.remetente() || t.meta.root;
-    const pessoas = Object.values(t.people).filter(p => !p.resumo && provavelmenteVivo(p));
+    // índice pelo primeiro nome e pelo apelido: cada contato só é comparado com quem tem o mesmo nome
+    const indice = new Map();
+    for (const p of Object.values(t.people)) {
+      if (p.resumo || !provavelmenteVivo(p)) continue;
+      const giv = toks(p.given); if (!giv.length) continue;
+      const sur = toks([p.surname, p.married].filter(Boolean).join(' ')), nick = toks(p.nick);
+      const x = { p, giv, nick, conhecidos: new Set(giv.concat(sur)) };
+      for (const k of new Set([giv[0], nick[0]].filter(Boolean))) { if (!indice.has(k)) indice.set(k, []); indice.get(k).push(x); }
+    }
     const porPessoa = new Map(); const porContato = new Map();
     contatos.forEach((c, ci) => {
-      for (const p of pessoas) {
-        const sc = pontuar(c, p); if (!sc) continue;
+      const cc = { ct: toks(c.nome).filter(w => !TRATAMENTO.has(w)), ap: toks(c.apelido) };
+      const cand = new Set([].concat(indice.get(cc.ct[0]) || [], indice.get(cc.ap[0]) || []));
+      for (const x of cand) {
+        const sc = pontuar(cc, x); if (!sc) continue;
+        const p = x.p;
         if (!porPessoa.has(p.id)) porPessoa.set(p.id, []);
         porPessoa.get(p.id).push({ ci, sc });
         porContato.set(ci, (porContato.get(ci) || 0) + 1);
