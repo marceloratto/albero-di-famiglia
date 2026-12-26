@@ -447,7 +447,7 @@
           </section>
           <section class="panel" id="avCel"><h2>Avisos no celular</h2>
             <p>No dia de cada aniversário, casamento ou lembrança, o celular mostra uma notificação no horário escolhido (horário de Brasília). Suas escolhas ficam na sua conta e valem em todos os seus aparelhos.</p>
-            <div class="two"><label>Horário do aviso<select id="avHora">${[6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20].map(h => `<option value="${h}">${String(h).padStart(2, '0')}:00</option>`).join('')}</select></label>
+            <div class="two"><label>Horário do aviso<select id="avHora">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 14, 16, 18, 20].map(h => `<option value="${h}">${String(h).padStart(2, '0')}:00${h < 6 ? ' (madrugada)' : ''}</option>`).join('')}</select></label>
             <label>Também avisar antes<select id="avAntes"><option value="0">não</option><option value="1">1 dia antes</option><option value="2">2 dias antes</option><option value="7">1 semana antes</option></select></label></div>
             <div id="avPush" class="pushbox" aria-live="polite"><p class="muted">Verificando este aparelho…</p></div>
             <details class="alt"><summary>Prefere usar a agenda do celular?</summary>
