@@ -416,9 +416,11 @@
     if (p.aviso === 'nunca') return { on: false, txt: 'Você escolheu não receber avisos desta pessoa.' };
     if (p.aviso === 'sempre') return { on: true, txt: 'Sempre recebe avisos desta pessoa, mesmo fora do grau escolhido.' };
     if (!info) return { on: false, txt: `Fora dos avisos: parentesco além do ${cfg.grau}º grau escolhido.` };
-    const why = info.why === 'eu' ? 'é a pessoa central' : info.why === 'sangue' ? `parente de ${info.deg}º grau` : info.why === 'afinidade' ? 'família por casamento' : 'cônjuge de um parente escolhido';
+    const why = A.avisoPorque(info);
     return { on: true, txt: `Entra nos avisos automaticamente (${why}).` };
   };
+  A.avisoPorque = (info) => !info ? '' : info.why === 'eu' ? 'é a pessoa central' : info.why === 'sangue' ? `parente de ${info.deg}º grau` : info.why === 'afinidade' ? 'família por casamento'
+    : info.why === 'famConjuge' ? 'família do cônjuge' : info.why === 'sempre' ? 'escolhida por você' : 'cônjuge de um parente escolhido';
   A.views.avisos = {
     mount(root) {
       root.innerHTML = `
@@ -435,11 +437,12 @@
               <label><input type="checkbox" id="avFalec"> Lembranças de falecimento</label></fieldset>
             <fieldset class="seg vlist"><legend>Ajustes</legend>
               <label><input type="checkbox" id="avAfin"> Família por casamento: cônjuge, sogros, cunhados, genros e noras</label>
+              <label><input type="checkbox" id="avFamC"> Parentes do cônjuge até o mesmo grau: sobrinhos, tios e primos da esposa ou do marido</label>
               <label><input type="checkbox" id="avConj"> Cônjuges dos parentes escolhidos (ex.: tio pela união)</label>
               <label><input type="checkbox" id="avVivos"> Aniversário só de quem está vivo</label></fieldset>
             <label>Lembrar falecimentos<select id="avFalAnos"><option value="10">de quem faleceu há até 10 anos</option><option value="20">de quem faleceu há até 20 anos</option><option value="30">de quem faleceu há até 30 anos</option><option value="50">de quem faleceu há até 50 anos</option><option value="0">de todos</option></select></label>
             <p class="count" id="avCount"></p>
-            <div class="row wrap"><button class="btn sm pri" id="avToggleList">Escolher pessoas (Sempre / Nunca)</button><button class="btn sm ghost" id="avAddAlways">+ Incluir alguém de fora</button></div>
+            <div class="row wrap"><button class="btn sm pri" id="avToggleList">Ver de quem recebo aviso</button><button class="btn sm ghost" id="avAddAlways">+ Incluir alguém de fora</button></div>
             <div id="avExc"></div>
           </section>
           <section class="panel" id="avCel"><h2>Avisos no celular</h2>
@@ -456,22 +459,25 @@
             </details>
           </section>
         </div>
-        <section class="panel" id="avListBox" hidden><h2>Pessoas nos avisos</h2><p class="muted">“Automático” segue o grau escolhido acima; “Sempre” e “Nunca” valem só para a pessoa.</p><input id="avListQ" type="search" placeholder="Filtrar por nome"><div id="avList"></div></section>
+        <section class="panel" id="avListBox" hidden><h2>De quem você recebe aviso de aniversário</h2>
+          <p class="muted">Confira quem entra e quem fica de fora. Para incluir alguém, toque em <b>Incluir</b>; “Automático” segue o grau escolhido acima, e “Sempre” e “Nunca” valem só para a pessoa.</p>
+          <div class="row wrap chipsel" id="avFiltro"></div>
+          <input id="avListQ" type="search" placeholder="Filtrar por nome"><div id="avList"></div></section>
         <section class="panel"><div class="vbar"><button class="btn sm ghost" data-m="-1" aria-label="Mês anterior">‹</button><h2 id="anMonth"></h2><button class="btn sm ghost" data-m="1" aria-label="Próximo mês">›</button>
           <span class="sp"></span><label class="chk"><input type="checkbox" id="anOnly" checked> Só quem está nos avisos</label></div>
           <div id="anList" class="cal"></div></section>`;
       const cfg = AF.avisoCfg(T());
       const set = (id, v) => { const el = $('#' + id, root); if (el.type === 'checkbox') el.checked = !!v; else el.value = String(v); };
       set('avGrau', cfg.grau); set('avNasc', cfg.tipos.nasc); set('avCasam', cfg.tipos.casam); set('avFalec', cfg.tipos.falec);
-      set('avAfin', cfg.afinidade); set('avConj', cfg.conjuges); set('avVivos', cfg.soVivos); set('avFalAnos', cfg.falecAnos === -1 ? 30 : cfg.falecAnos);
+      set('avAfin', cfg.afinidade); set('avFamC', cfg.famConjuge); set('avConj', cfg.conjuges); set('avVivos', cfg.soVivos); set('avFalAnos', cfg.falecAnos === -1 ? 30 : cfg.falecAnos);
       set('avHora', cfg.hora); set('avAntes', cfg.antes);
       $('#avGrau', root).addEventListener('input', (e) => this.grauText(+e.target.value));
       root.addEventListener('change', (e) => {
         const id = e.target.id;
-        if (['avGrau', 'avNasc', 'avCasam', 'avFalec', 'avAfin', 'avConj', 'avVivos', 'avFalAnos', 'avHora', 'avAntes'].includes(id)) {
+        if (['avGrau', 'avNasc', 'avCasam', 'avFalec', 'avAfin', 'avFamC', 'avConj', 'avVivos', 'avFalAnos', 'avHora', 'avAntes'].includes(id)) {
           const c = AF.avisoCfg(T());
           const ok = saveAvisos({ grau: +$('#avGrau').value, tipos: { nasc: $('#avNasc').checked, casam: $('#avCasam').checked, falec: $('#avFalec').checked },
-            afinidade: $('#avAfin').checked, conjuges: $('#avConj').checked, soVivos: $('#avVivos').checked, falecAnos: +$('#avFalAnos').value,
+            afinidade: $('#avAfin').checked, famConjuge: $('#avFamC').checked, conjuges: $('#avConj').checked, soVivos: $('#avVivos').checked, falecAnos: +$('#avFalAnos').value,
             hora: +$('#avHora').value, antes: +$('#avAntes').value }, ['avHora', 'avAntes'].includes(id) ? 'Horário dos avisos' : 'Configurar avisos');
           if (!ok) { set('avGrau', c.grau); }
         }
@@ -480,6 +486,8 @@
       root.addEventListener('click', async (e) => {
         const m = e.target.closest('[data-m]'); if (m) { S.opts.month = ((S.opts.month - 1 + +m.dataset.m + 12) % 12) + 1; this.month(); return; }
         const av = e.target.closest('[data-av]'); if (av) { A.setAviso(av.dataset.id, av.dataset.av === 'auto' ? null : av.dataset.av); return; }
+        const fl = e.target.closest('[data-avf]'); if (fl) { this.filtro = fl.dataset.avf; this.list(); return; }
+        const ed = e.target.closest('[data-editar]'); if (ed) { if (A.guard()) { S.drawer = ed.dataset.editar; S.editing = ed.dataset.editar; A.drawer(); } return; }
         if (e.target.closest('#avToggleList')) { const bx = $('#avListBox'); bx.hidden = !bx.hidden; if (!bx.hidden) { this.list(); bx.scrollIntoView({ behavior: 'smooth' }); } return; }
         if (e.target.closest('#avMore')) { this.days = (this.days || 60) + 90; this.upcoming(); return; }
         if (e.target.closest('#avAddAlways')) { const id = await A.pickPerson('Receber avisos de quem?', {}); if (id) A.setAviso(id, 'sempre'); return; }
@@ -510,7 +518,7 @@
         ativo: `<p class="ok">✓ <b>Avisos ligados neste aparelho.</b></p>
           <p class="muted">Ligue também nos seus outros aparelhos, se quiser: entre com a mesma conta e toque no botão desta aba.</p>
           <div class="row wrap"><button class="btn" data-push="testar">Testar agora</button><button class="btn ghost" data-push="desligar">Desligar neste aparelho</button></div>
-          ${dono ? '<p class="muted">Os avisos saem pelo envio automático do repositório de backup no GitHub. Se nada chegar no horário, veja se o envio está ligado lá (README do backup).</p>' : ''}`,
+          ${dono ? '<p class="muted">Os avisos saem pelo envio automático do repositório de backup no GitHub, que às vezes atrasa algumas horas. Se nada chegar no dia, veja se o envio está ligado lá (README do backup).</p>' : ''}`,
         negado: `<p><b>As notificações estão bloqueadas para este site.</b></p>
           <ol class="steps"><li><b>iPhone:</b> Ajustes › Notificações › Albero › ligue <b>Permitir Notificações</b>.</li>
             <li><b>Android (Chrome):</b> toque no ícone à esquerda do endereço › Permissões › <b>Notificações</b> › Permitir.</li>
@@ -564,17 +572,47 @@
     list() {
       const t = T(); const set = S._avisoSet || AF.avisoPeople(t);
       const q = AF.norm(($('#avListQ') || {}).value || '');
-      const ids = new Set(set.keys());
-      for (const p of Object.values(t.people)) if (p.aviso) ids.add(p.id);
-      let arr = Array.from(ids).filter(id => !q || AF.norm(A.name(id)).includes(q));
-      arr.sort((a, b) => ((set.get(a) || {}).deg ?? 9) - ((set.get(b) || {}).deg ?? 9) || A.name(a).localeCompare(A.name(b), 'pt'));
-      const root = t.meta.root;
-      $('#avList').innerHTML = arr.slice(0, 400).map(id => {
+      const root = t.meta.root; const hj = AF.todayParts(); const hoje = new Date(hj.y, hj.m - 1, hj.d);
+      // próximo aniversário de cada pessoa viva (em dias a partir de hoje)
+      const info = new Map();
+      for (const p of Object.values(t.people)) {
+        if (!AF.maybeLiving(t, p.id)) continue;
+        const b = AF.getEvent(p, 'BIRT'); const x = b && b.date ? AF.exactDay(b.date) : null;
+        let dias = null;
+        if (x) { let d = new Date(hj.y, x.m - 1, x.d); if (d < hoje) d = new Date(hj.y + 1, x.m - 1, x.d); dias = Math.round((d - hoje) / 864e5); }
+        info.set(p.id, { x, dias });
+      }
+      const grupos = { entram: [], fora: [], semdata: [], mao: [] };
+      for (const [id, v] of info) {
+        if (set.has(id)) (v.x ? grupos.entram : grupos.semdata).push(id);
+        else if (v.x) grupos.fora.push(id);
+      }
+      for (const p of Object.values(t.people)) if (p.aviso) grupos.mao.push(p.id);
+      const f = this.filtro || 'entram';
+      const ROT = { entram: 'Recebo aviso', fora: 'Ficam de fora', semdata: 'Falta a data', mao: 'Escolhidos à mão' };
+      $('#avFiltro').innerHTML = Object.keys(ROT).filter(k => k !== 'mao' || grupos.mao.length).map(k => `<button class="btn sm${f === k ? ' on' : ''}" data-avf="${k}">${ROT[k]} ${grupos[k].length}</button>`).join('');
+      const quando = (v) => !v || !v.x ? 'sem dia e mês de nascimento' : v.dias === 0 ? 'faz aniversário hoje' : v.dias === 1 ? 'faz aniversário amanhã' : `aniversário em ${v.x.d} de ${AF.MES_LONGO[v.x.m - 1]}`;
+      let arr = grupos[f].filter(id => !q || AF.norm(A.name(id)).includes(q));
+      arr.sort((a, b) => ((info.get(a) || {}).dias ?? 999) - ((info.get(b) || {}).dias ?? 999) || A.name(a).localeCompare(A.name(b), 'pt'));
+      const DICA = {
+        entram: 'Vivos com dia e mês de nascimento: no dia, chega a notificação no celular.',
+        fora: 'Vivos com data de nascimento que não entram pelo grau escolhido. Inclua quem você quer lembrar.',
+        semdata: 'Entram nos avisos, mas falta o dia e o mês de nascimento no cadastro: sem a data, não há como avisar.',
+        mao: 'Pessoas em que você escolheu “Sempre” ou “Nunca”.'
+      };
+      $('#avList').innerHTML = `<p class="muted"><small>${DICA[f]}</small></p>` + (arr.slice(0, 400).map(id => {
         const p = t.people[id]; const r = root && root !== id ? AF.relationship(t, root, id) : null;
         const cur = p.aviso || 'auto';
-        const note = (r && r.kind !== 'nenhum' ? (r.kind === 'caminho' ? 'parente distante' : r.label + (r.ofVia ? ' (' + r.viaLabel + ')' : '')) : (id === root ? 'pessoa central' : '')) + (set.has(id) ? '' : ' · fora dos avisos');
-        return `<div class="avrow">${A.personRow(id, note)}<span class="seg3" role="group" aria-label="Avisos de ${esc(A.name(id))}">${[['auto', 'Automático'], ['sempre', 'Sempre'], ['nunca', 'Nunca']].map(([v, l]) => `<button class="${cur === v ? 'on' : ''}" data-av="${v}" data-id="${esc(id)}">${l}</button>`).join('')}</span></div>`;
-      }).join('') || '<p class="muted">Ninguém encontrado.</p>';
+        const rel = r && r.kind !== 'nenhum' ? (r.kind === 'caminho' ? 'parente distante' : r.label + (r.ofVia ? ' (' + r.viaLabel + ')' : '')) : (id === root ? 'pessoa central' : '');
+        const v = info.get(id);
+        const note = [rel, info.has(id) ? quando(v) : 'falecido(a)'].filter(Boolean).join(' · ');
+        const hojeCls = v && v.dias === 0 ? ' hoje' : '';
+        const botoes = f === 'fora' && cur === 'auto'
+          ? `<button class="btn sm pri" data-av="sempre" data-id="${esc(id)}">Incluir</button>`
+          : f === 'semdata' ? `<button class="btn sm" data-editar="${esc(id)}">Pôr a data</button>`
+          : `<span class="seg3" role="group" aria-label="Avisos de ${esc(A.name(id))}">${[['auto', 'Automático'], ['sempre', 'Sempre'], ['nunca', 'Nunca']].map(([v2, l]) => `<button class="${cur === v2 ? 'on' : ''}" data-av="${v2}" data-id="${esc(id)}">${l}</button>`).join('')}</span>`;
+        return `<div class="avrow${hojeCls}">${A.personRow(id, note)}${botoes}</div>`;
+      }).join('') || '<p class="muted">Ninguém aqui.</p>') + (arr.length > 400 ? `<p class="muted"><small>Mostrando 400 de ${arr.length}. Use o filtro por nome.</small></p>` : '');
     },
     month() {
       const t = T(); const m = S.opts.month; const today = AF.todayParts(); const yearNow = today.y;

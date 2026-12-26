@@ -1280,7 +1280,7 @@
   }
 
   /* ------------------------------------------------------------ avisos (aniversários, casamentos, falecimentos) */
-  const AVISO_PADRAO = { tipos: { nasc: true, casam: true, falec: true }, grau: 4, afinidade: true, conjuges: true,
+  const AVISO_PADRAO = { tipos: { nasc: true, casam: true, falec: true }, grau: 4, afinidade: true, conjuges: true, famConjuge: false,
     soVivos: true, falecAnos: 30, hora: 9, antes: 0 };
   const GRAU_TXT = {
     1: 'pais e filhos', 2: 'avós, netos e irmãos', 3: 'bisavós, tios e sobrinhos', 4: 'primos, tios-avôs e sobrinhos-netos',
@@ -1332,6 +1332,8 @@
       for (const near of [...siblingsOf(tree, root), ...childrenOf(tree, root), ...parentsOf(tree, root)])
         for (const { spouse } of spousesOf(tree, near)) add(spouse, 'afinidade');
     }
+    // parentes de sangue do cônjuge (sobrinhos, tios e primos da esposa ou do marido), até o mesmo grau
+    if (cfg.famConjuge) for (const { spouse } of spousesOf(tree, root)) if (spouse) for (const [id, deg] of bloodWithin(tree, spouse, cfg.grau)) if (id !== spouse) add(id, 'famConjuge');
     if (cfg.conjuges) for (const [id, info] of Array.from(out)) if (info.why === 'sangue') for (const { spouse } of spousesOf(tree, id)) add(spouse, 'conjuge');
     for (const id in tree.people) {
       const a = tree.people[id].aviso;

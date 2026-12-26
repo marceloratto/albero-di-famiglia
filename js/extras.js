@@ -388,15 +388,41 @@
   };
   // mensagens curtas, do jeito que a gente escreve no WhatsApp (sem frases de cartão)
   const MSG = {
-    pais: ['Feliz aniversário, {v}! Te amo muito. Que Deus te abençoe sempre ❤️', '{V}, parabéns! Obrigad{o} por tudo, sempre. Muita saúde e um dia lindo pra você. Te amo!', 'Parabéns, {v}! Muita saúde, paz e alegria. Um beijo enorme ❤️'],
-    avos: ['Feliz aniversário, {v}! Muita saúde e muitos anos de vida. Um beijo grande, te amo!', '{V}, parabéns pelo seu dia! Que Deus te abençoe sempre. Beijo carinhoso ❤️', 'Parabéns, {v}! Que o dia seja cheio de carinho, com a família por perto. Beijos!'],
-    tios: ['Parabéns, {v}! Muita saúde, paz e alegria. Um beijo grande!', 'Feliz aniversário, {v}! Que Deus te abençoe e te dê muitos anos de vida. Abraço!', '{V}, feliz aniversário! Tudo de bom pra você hoje e sempre. Beijo!', 'Oi, {v}! Passando pra desejar um feliz aniversário. Muita saúde e um ótimo dia 🎉'],
-    geral: ['Feliz aniversário, {v}! Muita saúde e muitas alegrias. Aproveita o dia 🎉', 'Parabéns, {v}! Que o ano seja ótimo pra você. Beijo!', '{V}, feliz aniversário! Tudo de bom, viu? Um abraço grande.', 'Parabéns pelo seu dia, {v}! Muita saúde, paz e sucesso 🎂', 'Oi, {v}! Feliz aniversário! Que seja um dia muito bom. Beijos!'],
-    criancas: ['Feliz aniversário, {v}! {idade} anos! Aproveita muito a festa. Um beijo grande 🎈', 'Parabéns, {v}! Muita saúde e muita brincadeira hoje. Beijo! 🎉', 'Oi, {v}! Feliz aniversário! Que dia mais legal. Um beijo enorme 🎈'],
-    redonda: ['Parabéns pelos {idade} anos, {v}! Muita saúde e muitos anos pela frente. Beijo 🎉', 'Feliz aniversário, {v}! {idade} anos merecem uma comemoração e tanto. Muita saúde! 🎉'],
-    casam: ['Feliz aniversário de casamento, {v}! Muitas felicidades pra vocês ❤️', 'Parabéns pelo aniversário de casamento, {v}! Que venham muitos anos mais, com muita saúde e amor. Beijos!', 'Feliz aniversário de casamento, {v}! Um beijo grande pros dois ❤️'],
-    casamAnos: ['Parabéns pelos {anos} anos de casados, {v}! Que bonito. Muitas felicidades ❤️', 'Feliz aniversário de casamento, {v}! {anos} anos juntos, que lindo. Beijos!']
+    pais: [
+      'Feliz aniversário, {v}! Hoje o dia é todo seu. Obrigad{o} por tudo o que você faz por mim e por estar sempre por perto. Que Deus te abençoe com muita saúde e alegria. Te amo muito! ❤️',
+      '{V}, parabéns! Que sorte a minha ter você. Desejo um dia bem gostoso, cheio de carinho, e um ano com muita saúde e paz. Um beijo enorme, te amo!',
+      'Parabéns, {v}! Mais um ano pra gente comemorar junto. Muita saúde, muita paz e tudo de bom que você merece, que é muito. Te amo! ❤️'],
+    avos: [
+      'Feliz aniversário, {v}! Que alegria poder comemorar mais um ano da sua vida. Desejo muita saúde, paz e a família sempre por perto. Um beijo grande e um abraço bem apertado. Te amo!',
+      '{V}, parabéns pelo seu dia! Obrigad{o} por todo o carinho de sempre. Que Deus te abençoe e te dê muitos anos de vida, com saúde e alegria. Beijo carinhoso ❤️',
+      'Parabéns, {v}! Hoje é dia de festa e de muito carinho pra você. Desejo muita saúde, alegria e muitos anos ao nosso lado. Um beijo enorme!'],
+    tios: [
+      'Parabéns, {v}! Desejo um dia muito feliz, com a família reunida e muita alegria. Que o próximo ano seja cheio de saúde e paz. Um beijo grande!',
+      'Feliz aniversário, {v}! Que Deus te abençoe e te dê muitos anos de vida, com saúde e tudo de bom. Aproveita bastante o seu dia. Um abraço apertado!',
+      '{V}, feliz aniversário! Passando pra te desejar tudo de bom hoje e sempre: muita saúde, paz e muitos motivos pra sorrir. Um beijo e um abraço!',
+      'Oi, {v}! Hoje é seu dia e eu não podia deixar de mandar um abraço. Muita saúde, alegria e um ano cheio de coisas boas. Feliz aniversário! 🎉'],
+    geral: [
+      'Feliz aniversário, {v}! Desejo um dia cheio de alegria, com gente querida por perto. Que o ano que começa traga muita saúde e coisas boas. Aproveita! 🎉',
+      'Parabéns, {v}! Que o seu novo ano seja leve, cheio de saúde e de motivos pra comemorar. Um beijo grande e aproveita muito o dia!',
+      '{V}, feliz aniversário! Tudo de bom pra você hoje e sempre, viu? Muita saúde, paz e sucesso em tudo o que vier. Um abraço apertado!',
+      'Parabéns pelo seu dia, {v}! Que venha um ano incrível, com muita saúde, alegria e conquistas. Comemora bastante! 🎂',
+      'Oi, {v}! Passando pra te desejar um feliz aniversário. Que o seu dia seja muito bom e o ano, melhor ainda. Beijos!'],
+    criancas: [
+      'Feliz aniversário, {v}! {idade} anos! Que dia mais especial. Aproveita muito a festa, os presentes e o bolo. Um beijo grande e um abraço bem apertado! 🎈',
+      'Parabéns, {v}! Que você cresça com muita saúde, muita alegria e muito carinho por perto. Brinca bastante hoje! Um beijo enorme 🎉',
+      'Oi, {v}! Feliz aniversário! Que dia legal pra comemorar. Desejo muita saúde, muita brincadeira e um ano cheio de alegria. Um beijo grande! 🎈'],
+    redonda: [
+      'Parabéns pelos {idade} anos, {v}! Data redonda merece uma comemoração caprichada. Desejo muita saúde, alegria e muitos anos pela frente. Um beijo grande! 🎉',
+      'Feliz aniversário, {v}! {idade} anos é motivo de muita festa. Que venham muitos mais, com saúde, paz e a família por perto. Um abraço apertado! 🎉'],
+    casam: [
+      'Feliz aniversário de casamento, {v}! Que bonito ver vocês juntos. Desejo muitos anos mais, com muita saúde, amor e parceria. Um beijo grande pros dois ❤️',
+      'Parabéns pelo aniversário de casamento, {v}! Que essa história continue cheia de amor, alegria e companheirismo. Muitas felicidades pra vocês! Beijos',
+      '{V}, feliz aniversário de casamento! Vocês são um exemplo pra família. Que venham muitos anos de amor e saúde. Um abraço nos dois ❤️'],
+    casamAnos: [
+      'Parabéns pelos {anos} anos de casados, {v}! Que bonito chegar até aqui juntos. Desejo muitos anos mais, com saúde, amor e muita parceria. Um beijo grande pros dois ❤️',
+      'Feliz aniversário de casamento, {v}! {anos} anos de história juntos, que lindo. Que venham muitos mais, cheios de amor e saúde. Beijos!']
   };
+
   const hashTxt = (x) => { let h = 0; for (const ch of String(x)) h = (h * 31 + ch.charCodeAt(0)) >>> 0; return h; };
   E.msgParabens = (ids, variante) => {
     const t = T(); const rid = E.remetente(); const hj = AF.todayParts();
@@ -432,7 +458,7 @@
     for (const id of ids) for (const tel of (t.people[id].phones || [])) if (E.telWhats(tel)) tels.push([id, tel]);
     let variante = 0;
     await A.modal(`<h2>Parabéns para ${esc(nomes.map(capital).join(' e '))}</h2>
-      <label>Mensagem <small class="muted">· dá para mudar antes de mandar</small><textarea id="pbMsg" rows="4">${esc(E.msgParabens(ids, 0))}</textarea></label>
+      <label>Mensagem <small class="muted">· dá para mudar antes de mandar</small><textarea id="pbMsg" rows="6">${esc(E.msgParabens(ids, 0))}</textarea></label>
       ${tels.length ? `<label>Mandar para<select id="pbPara">${tels.map(([id, tel], i) => `<option value="${i}">${esc(AF.fullName(t.people[id]))} · ${esc(tel)}</option>`).join('')}<option value="-1">escolher o contato no WhatsApp</option></select></label>`
         : `<p class="muted"><small>${N.ehAdmin() ? 'Sem telefone na árvore: você escolhe o contato no WhatsApp.' : 'Os telefones só aparecem para administradores: você escolhe o contato no WhatsApp.'}</small></p>`}
       <div class="row end wrap"><button class="btn" data-close="">Fechar</button><button class="btn" data-act="outra">Outra mensagem</button><button class="btn" data-act="copiar">Copiar</button><a class="btn pri zap" id="pbWa" target="_blank" rel="noopener" href="#">Abrir no WhatsApp</a></div>`, {
