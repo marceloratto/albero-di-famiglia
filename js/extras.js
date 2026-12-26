@@ -16,15 +16,37 @@
   E.site = () => location.origin + location.pathname.replace(/[^/]*$/, '');
 
   /* ================================================================ WhatsApp */
-  E.telWhats = (tel) => {
-    let d = String(tel || '').replace(/\D/g, '');
+  // número em formato internacional, só dígitos. Entende os jeitos comuns de guardar número no Brasil:
+  // (24) 99999-1234 · 024 99999-1234 · 015 24 99999-1234 (código da operadora) · 0015 55 24… · +55 24…
+  const OPERADORAS = new Set(['12', '14', '15', '21', '23', '25', '31', '41', '43']);
+  const nacionalBR = (x) => /^[1-9][1-9](9\d{8}|[2-5]\d{7})$/.test(x);
+  const semOperadora = (x) => (x.length === 12 || x.length === 13) && OPERADORAS.has(x.slice(0, 2)) && nacionalBR(x.slice(2)) ? x.slice(2) : null;
+  E.telWhats = (tel, corrigirMais) => {
+    const bruto = String(tel || '').trim();
+    let d = bruto.replace(/\D/g, '');
     if (!d) return '';
-    if (d.startsWith('00')) d = d.slice(2);
-    else if (d.length <= 12) { d = d.replace(/^0+/, ''); if (d.length === 10 || d.length === 11) d = '55' + d; }
+    if (bruto.startsWith('+') && !corrigirMais) return d.length >= 8 ? d : '';
+    if (d.startsWith('00')) {
+      d = d.slice(2);
+      if (!d.startsWith('55') && /^\d{2}55/.test(d) && nacionalBR(d.slice(4))) d = d.slice(2);   // 00 + operadora + 55…
+      else { const s = semOperadora(d); if (s) return '55' + s; }
+      return d.length >= 8 ? d : '';
+    }
+    if (d.startsWith('0')) d = d.replace(/^0+/, '');
+    if (d.startsWith('55') && nacionalBR(d.slice(2))) return d;
+    if (nacionalBR(d)) return '55' + d;
+    const s = semOperadora(d); if (s) return '55' + s;
     return d.length >= 11 ? d : '';
   };
+  // telefones já guardados com o código da operadora no lugar do +55 (ex.: +15 24 99999-1234)
+  E.corrigirTel = (tel) => {
+    const atual = String(tel || '').replace(/\D/g, '');
+    const novo = E.telWhats(tel, true);
+    if (!novo || novo === atual || !novo.startsWith('55') || atual.startsWith('55')) return null;
+    return E.formatarTel('+' + novo);
+  };
   E.linkWhats = (tel, msg) => {
-    const n = E.telWhats(tel);
+    const n = E.telWhats(tel, true);
     return 'https://wa.me/' + (n ? n : '') + '?text=' + encodeURIComponent(msg);
   };
 

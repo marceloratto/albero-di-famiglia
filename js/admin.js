@@ -194,11 +194,34 @@
       const ok = r && r.kind !== 'caminho' && r.kind !== 'nenhum';
       return { p, r: ok ? r : null, d: ok && r.path ? r.path.length + (r.kind === 'afinidade' ? 1 : 0) : 99 };
     }).sort((a, b) => a.d - b.d || AF.fullName(a.p).localeCompare(AF.fullName(b.p))).slice(0, 60);
-    return `<p class="muted">Os telefones ficam guardados só para você e para quem você marcar como <b>administrador</b> em "Pessoas com acesso". Eles servem para os parabéns pelo WhatsApp.</p>
+    const errados = telefonesErrados();
+    return `${errados.length ? `<section class="panel aviso-tel"><h3>${errados.length} ${errados.length === 1 ? 'telefone parece estar' : 'telefones parecem estar'} com o começo errado</h3>
+        <p class="muted">Eles ficaram com o código da operadora (como 015 ou +15) no lugar do código do Brasil, +55. Confira e corrija.</p>
+        <div class="tblwrap"><table class="tbl"><thead><tr><th></th><th>Pessoa</th><th>Como está</th><th>Como fica</th></tr></thead><tbody>
+        ${errados.map((x, i) => `<tr><td><input type="checkbox" data-te="${i}" checked aria-label="Corrigir"></td><td>${esc(AF.fullName(x.p))}</td><td><s>${esc(x.tel)}</s></td><td><b>${esc(x.novo)}</b></td></tr>`).join('')}
+        </tbody></table></div><div class="row"><button class="btn pri" data-tf="corrigir">Corrigir os marcados</button></div></section>` : ''}
+      <p class="muted">Os telefones ficam guardados só para você e para quem você marcar como <b>administrador</b> em "Pessoas com acesso". Eles servem para os parabéns pelo WhatsApp.</p>
       <p><b>${com.length}</b> de ${vivos.length} pessoas vivas têm telefone na árvore.</p>
       <div class="row wrap"><button class="btn pri" data-tf="importar">Buscar nos contatos do celular</button></div>
       ${sem.length ? `<h3>Parentes mais próximos ainda sem telefone</h3><ul class="alist">${sem.map(({ p, r }) => `<li class="aitem"><div class="ahead"><b>${esc(AF.fullName(p))}</b><small class="muted">${esc([AF.lifespan(p), r ? r.label : ''].filter(Boolean).join(' · '))}</small></div>
         <div class="row"><button class="btn sm" data-tf="add" data-p="${esc(p.id)}">+ Telefone</button></div></li>`).join('')}</ul>` : ''}`;
+  }
+  function telefonesErrados() {
+    const out = [];
+    for (const p of Object.values(T().people)) (p.phones || []).forEach((tel, k) => { const novo = A.ext.corrigirTel(tel); if (novo) out.push({ p, k, tel, novo }); });
+    return out;
+  }
+  function corrigirTelefones() {
+    const lista = telefonesErrados();
+    const marcados = new Set(Array.from(document.querySelectorAll('[data-te]:checked')).map(c => +c.dataset.te));
+    const b = A.batch('Correção do código +55 nos telefones');
+    const porPessoa = new Map();
+    lista.forEach((x, i) => { if (!marcados.has(i)) return; if (!porPessoa.has(x.p.id)) porPessoa.set(x.p.id, (x.p.phones || []).slice()); porPessoa.get(x.p.id)[x.k] = x.novo; });
+    for (const [id, phones] of porPessoa) AF.updatePerson(b, id, { phones: Array.from(new Set(phones)) });
+    if (!porPessoa.size) return;
+    A.commit(b);
+    A.toast(`${marcados.size} ${marcados.size === 1 ? 'telefone corrigido' : 'telefones corrigidos'}.`, null, { rotulo: 'Desfazer', fn: A.undo });
+    desenhar();
   }
   async function addTelefone(id) {
     const p = T().people[id]; if (!p) return;
@@ -300,7 +323,12 @@
     const aba = t.closest('[data-adm]'); if (aba) return abrir(aba.dataset.adm);
     if (t.closest('[data-cv]')) { if (A.ext) A.ext.convidar(); return; }
     const tf = t.closest('[data-tf]');
-    if (tf) { if (tf.dataset.tf === 'importar') { await A.ext.importarTelefones(); desenhar(); } else addTelefone(tf.dataset.p); return; }
+    if (tf) {
+      if (tf.dataset.tf === 'importar') { await A.ext.importarTelefones(); desenhar(); }
+      else if (tf.dataset.tf === 'corrigir') corrigirTelefones();
+      else addTelefone(tf.dataset.p);
+      return;
+    }
     const sv = t.closest('[data-sgver]');
     if (sv) {
       const s = (dados.sugestoes || []).find(x => String(x.id) === sv.dataset.sgver);
