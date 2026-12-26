@@ -40,7 +40,11 @@
   };
   // telefones já guardados com o código da operadora no lugar do +55 (ex.: +15 24 99999-1234)
   E.corrigirTel = (tel) => {
-    const atual = String(tel || '').replace(/\D/g, '');
+    const bruto = String(tel || '').trim();
+    const atual = bruto.replace(/\D/g, '');
+    // só o que tem prefixo errado: "+15…", "+015…", "015 24…", "15 24 99999-1234"; "(24) 99999-1234" está certo
+    const temPrefixo = bruto.startsWith('+') || !!semOperadora(atual.replace(/^0+/, ''));
+    if (!temPrefixo) return null;
     const novo = E.telWhats(tel, true);
     if (!novo || novo === atual || !novo.startsWith('55') || atual.startsWith('55')) return null;
     return E.formatarTel('+' + novo);
