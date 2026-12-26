@@ -553,7 +553,12 @@
       $('#avSum').textContent = up.length ? `${up.length} ${up.length === 1 ? 'aviso' : 'avisos'} nos próximos ${this.days} dias` : `Nenhum aviso nos próximos ${this.days} dias.`;
       const groups = new Map(); for (const e of up) { const k = e.inDays; if (!groups.has(k)) groups.set(k, []); groups.get(k).push(e); }
       $('#avUp').innerHTML = Array.from(groups.values()).map(list => `<section class="day${list[0].inDays === 0 ? ' today' : ''}"><h3><b>${list[0].date.getDate()}</b><small>${esc(whenLabel(list[0]))}</small></h3>
-        <div>${list.map(e => `<button class="prow" data-go="${esc(e.ids[0])}">${A.avatar(t.people[e.ids[0]], 36)}<span><b>${esc(e.kind === 'casam' ? A.name(e.ids[0]) + ' e ' + A.name(e.ids[1]) : A.name(e.ids[0]))}</b><small><span class="tag ${e.kind === 'nasc' ? 'b' : e.kind === 'casam' ? 'm' : 'd'}">${KIND_TXT[e.kind]}</span> ${esc(avisoLine(t, e))}</small></span></button>`).join('')}</div></section>`).join('');
+        <div>${list.map(e => {
+          const row = `<button class="prow" data-go="${esc(e.ids[0])}">${A.avatar(t.people[e.ids[0]], 36)}<span><b>${esc(e.kind === 'casam' ? A.name(e.ids[0]) + ' e ' + A.name(e.ids[1]) : A.name(e.ids[0]))}</b><small><span class="tag ${e.kind === 'nasc' ? 'b' : e.kind === 'casam' ? 'm' : 'd'}">${KIND_TXT[e.kind]}</span> ${esc(avisoLine(t, e))}</small></span></button>`;
+          // no dia: o robô de parabéns
+          const pb = e.inDays === 0 && (e.kind === 'casam' || (e.kind === 'nasc' && e.alive)) ? `<button class="btn sm zap" data-parabens="${esc(e.ids.join(','))}">Mandar parabéns</button>` : '';
+          return pb ? `<div class="prowx">${row}${pb}</div>` : row;
+        }).join('')}</div></section>`).join('');
       $('#avMore').hidden = (this.days || 60) >= 366;
     },
     list() {

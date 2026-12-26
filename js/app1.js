@@ -451,6 +451,7 @@
     const dono = A.isDono();
     const v = await A.modal(`<h2>${esc(AF.fullName(p))}</h2>
       <div class="menu">
+        ${!AF.isDeceased(p) && A.ext ? '<button class="btn" data-close="parabens">Mandar parabéns pelo WhatsApp</button>' : ''}
         ${dono && t.meta.root !== id ? `<button class="btn" data-close="root">Definir como pessoa central (“eu”)</button>` : ''}
         ${dono && p.photo ? `<button class="btn" data-close="nophoto">Tirar a foto principal</button>` : ''}
         ${dono ? '<button class="btn" data-close="merge">Juntar com outra pessoa (duplicata)…</button>' : ''}
@@ -458,6 +459,7 @@
       </div>
       <div class="row end"><button class="btn" data-close="">Fechar</button></div>`);
     if (!v) return;
+    if (v === 'parabens') { A.ext.parabens([id]); return; }
     if (v === 'root') { const b = A.batch('Pessoa central'); b.touchMeta(); T().meta.root = id; A.commit(b); A.toast(AF.fullName(p) + ' agora é a pessoa central.'); }
     else if (v === 'nophoto') { const b = A.batch('Tirar foto principal'); const f = (p.fotos || []).slice(); AF.updatePerson(b, id, { photo: f.shift() || null, fotos: f.concat(p.photo ? [p.photo] : []) }); A.commit(b); A.toast('A foto foi para a galeria.'); }
     else if (v === 'merge') {

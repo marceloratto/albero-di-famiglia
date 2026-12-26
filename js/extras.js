@@ -332,7 +332,7 @@
     if (h) { const hj = AF.todayParts(); try { localStorage.setItem('af-hoje-' + N.eu.id, `${hj.y}-${hj.m}-${hj.d}`); } catch (er) { /* sem armazenamento */ } $('#hoje').hidden = true; return; }
     const g = e.target.closest('#hoje [data-go]');
     if (g) A.openPerson(g.dataset.go);
-    const pb = e.target.closest('#hoje [data-parabens]');
+    const pb = e.target.closest('[data-parabens]');
     if (pb) E.parabens(pb.dataset.parabens.split(','));
   });
 
